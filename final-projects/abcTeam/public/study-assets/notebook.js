@@ -10,7 +10,7 @@ for(const [family,category]of Object.entries(systemFamilies))if(!fontMetadata.ha
 const fallback=category=>category==='Serif'?'serif':category==='Monospace'?'monospace':category==='Handwriting'?'cursive':'sans-serif';
 const fonts=Object.fromEntries([...fontMetadata].map(([family,data])=>[family,JSON.stringify(family)+', '+fallback(data.category)]));
 const fontNames=Object.keys(fonts).sort((a,b)=>a.localeCompare(b));
-const loadedFonts=new Set();
+const loadedFonts=new Map();
 function ensurePages(section){if(!Array.isArray(section.pages)||!section.pages.length)section.pages=[typeof section.notes==='string'?section.notes:''];else section.pages=section.pages.map(page=>typeof page==='string'?page:'');section.pageIndex=Number.isSafeInteger(section.pageIndex)?Math.max(0,Math.min(section.pages.length-1,section.pageIndex)):0;section.notes=section.pages[0];if(!Array.isArray(section.pageDrawings))section.pageDrawings=[];if(!Array.isArray(section.pageObjects))section.pageObjects=[]}
 function newSection(name='My notes'){return{id:crypto.randomUUID(),name,notes:'',style:style()}}
 // Keep existing sections, text, uploads and decoration in the first notebook.
@@ -20,12 +20,12 @@ for(const notebook of notebooks){notebook.name=String(notebook.name||'Untitled n
 let currentNotebook=notebooks.find(n=>n.id===state.activeNotebook)||notebooks[0],sections=currentNotebook.sections;
 let active=sections.find(s=>s.id===currentNotebook.activeSection)||sections[0],design=active.style;
 delete state.notebookSections;delete state.notebookActiveSection;
-const el=id=>document.querySelector('#'+id),book=el('note-book'),paper=el('note-paper'),cover=el('note-cover'),title=el('note-title'),tray=el('note-stickers'),editor=el('notebook'),tabs=el('notebook-tabs'),name=el('note-section-name');
+const el=id=>document.querySelector('#'+id),book=el('note-book'),cover=el('note-cover'),title=el('note-title'),tray=el('note-stickers'),editor=el('notebook'),tabs=el('notebook-tabs'),name=el('note-section-name');
 const rich=window.StudyNotebookEditor?.create(editor,()=>{storePage();resizeEditor();paginateIfNeeded();persist()});window.studyNotebookRich=rich;
 function loadPage(){if(rich)rich.load(active.pageDeltas?.[active.pageIndex],active.pages[active.pageIndex]);else editor.value=active.pages[active.pageIndex];editor.scrollTop=0}
 function storePage(){active.pages[active.pageIndex]=rich?rich.text():editor.value;active.notes=active.pages[0];if(rich){if(!Array.isArray(active.pageDeltas))active.pageDeltas=[];active.pageDeltas[active.pageIndex]=rich.delta()}}
 
-const pages=el('note-pages'),pageShell=document.createElement('div'),pageStage=document.createElement('div'),pageViewport=document.createElement('div'),zoomTools=document.createElement('div'),viewTools=document.createElement('div');
+const toolbar=el('notebook-toolbar'),pages=el('note-pages'),pageShell=document.createElement('div'),pageStage=document.createElement('div'),pageViewport=document.createElement('div'),zoomTools=document.createElement('div'),viewTools=document.createElement('div');
 pageShell.className='notebook-page-shell';pageStage.className='notebook-page-stage';pageViewport.className='notebook-page-viewport';zoomTools.className='notebook-zoom-tools';viewTools.className='notebook-view-tools';
 zoomTools.setAttribute('role','toolbar');zoomTools.setAttribute('aria-label','Notebook page zoom');
 zoomTools.innerHTML='<span class="notebook-view-label">View</span><button type="button" data-zoom="out" aria-label="Zoom out" title="Zoom out">−</button><input id="notebook-zoom" type="range" min="25" max="200" step="5" value="100" aria-label="Notebook zoom"><button type="button" data-zoom="in" aria-label="Zoom in" title="Zoom in">+</button><button type="button" data-zoom="reset" aria-label="Reset zoom to 100%"><output id="notebook-zoom-level" aria-live="polite">100%</output></button><button type="button" data-fit="width">Fit to width</button><button type="button" data-fit="height">Fit to height</button>';
@@ -45,7 +45,22 @@ const editorSurface=document.createElement('div'),drawingCanvas=document.createE
 editorSurface.className='notebook-editor-surface';drawingCanvas.className='notebook-drawing-canvas';objectLayer.className='notebook-object-layer';drawingCanvas.setAttribute('aria-label','Notebook drawing surface');drawingCanvas.setAttribute('role','img');editor.before?.(editorSurface);editorSurface.append(editor,drawingCanvas,objectLayer);
 function saveView(){state.notebookView={...view};persist()}
 function resizeEditor(){if(view.layout!=='endless'||view.tool==='draw')return;const content=editor.querySelector?.('.ql-editor')||editor;editor.style.height='auto';editor.style.height=Math.max(560,content.scrollHeight+40)+'px';requestAnimationFrame(()=>{renderDrawing();renderObjects();fitPage('width')})}
-let paginationPending=false;function paginateIfNeeded(){if(paginationPending||view.layout==='endless'||view.tool!=='type'||active.pageIndex!==active.pages.length-1)return;const content=editor.querySelector?.('.ql-editor')||editor;if(content.scrollHeight<=editorSurface.clientHeight)return;paginationPending=true;requestAnimationFrame(()=>{const overflow=rich?.takeOverflow?.();addPage();if(overflow){rich.load(overflow.delta,overflow.text);storePage()}paginationPending=false;rich?.focus?.();persist()})}
+let paginationPending=false,composing=false;
+function paginateIfNeeded(){
+ if(!rich||paginationPending||composing||pages.hidden||view.layout==='endless'||view.tool!=='type')return;
+ const section=active,page=active.pageIndex;
+ paginationPending=true;
+ requestAnimationFrame(()=>{
+  paginationPending=false;
+  if(composing||pages.hidden||active!==section||active.pageIndex!==page)return;
+  const overflow=rich.takeOverflow?.();
+  if(!overflow)return;
+  turnPage(1,overflow);
+  paginateIfNeeded();
+ });
+}
+editor.addEventListener?.('compositionstart',()=>{composing=true});
+editor.addEventListener?.('compositionend',()=>{composing=false;paginateIfNeeded()});
 function canvasPoint(event){const rect=drawingCanvas.getBoundingClientRect();return[Math.max(0,Math.min(1,(event.clientX-rect.left)/rect.width)),Math.max(0,Math.min(1,(event.clientY-rect.top)/rect.height))]}
 function drawing(){if(!Array.isArray(active.pageDrawings)){active.pageDrawings=[design.drawing||[]];design.drawing=[]}return active.pageDrawings[active.pageIndex]||(active.pageDrawings[active.pageIndex]=[])}
 function setDrawing(value){drawing();active.pageDrawings[active.pageIndex]=value}
@@ -62,7 +77,7 @@ function showPage(index){storePage();active.pageIndex=Math.max(0,Math.min(active
 function previewPage(index){const article=document.createElement('article');article.className='notebook-page-preview';article.dataset.paper=design.paper;article.dataset.cover=design.cover;article.tabIndex=0;article.setAttribute('role','button');article.setAttribute('aria-label','Open page '+(index+1));const heading=document.createElement('h3');heading.textContent=(design.title.trim()||active.name)+' · Page '+(index+1);const copy=document.createElement('div');copy.className='notebook-preview-copy';copy.textContent=active.pages[index]||'Blank page';article.append(heading,copy);article.onclick=()=>showPage(index);article.onkeydown=event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();showPage(index)}};return article}
 let pageOverview=false;
 function renderPages(){pageStage.replaceChildren();for(const preview of pages.querySelectorAll(':scope > .notebook-page-preview'))preview.remove();pages.dataset.layout=view.layout;pages.dataset.pageView=view.pageView;if(view.layout==='pdf'){pageStage.className='notebook-page-stage pdf-pages'+(pageOverview?' page-overview':'');active.pages.forEach((page,index)=>{pageStage.append(!pageOverview&&index===active.pageIndex?pages:previewPage(index))})}else{pageStage.className='notebook-page-stage';pageStage.append(pages);if(view.layout==='notebook'&&view.pageView==='two'){const spreadStart=Math.floor(active.pageIndex/2)*2,companion=active.pageIndex===spreadStart?spreadStart+1:spreadStart;if(companion<active.pages.length)pages.append(previewPage(companion));else{const blank=previewPage(active.pages.length);blank.classList.add('blank-page');blank.querySelector('.notebook-preview-copy').textContent='Blank page · click Next to add it';blank.onclick=()=>turnPage(1);pages.append(blank)}}}el('notebook-page-number').textContent='Page '+(active.pageIndex+1)+' of '+active.pages.length;el('notebook-previous-page').disabled=active.pageIndex===0;el('notebook-next-page').disabled=false;requestAnimationFrame(()=>{resizeEditor();renderDrawing();renderObjects();setPageZoom(pageZoom,fitMode)})}
-function applyView(){view.layout=currentNotebook.layout;view.pageView=currentNotebook.pageView;view.tool=currentNotebook.tool;el('notebook-layout').value=view.layout;el('notebook-layout').disabled=true;el('notebook-drawing-ink').value=view.ink;el('notebook-pen-size').value=String(view.pen);book.dataset.layout=view.layout;book.dataset.tool=view.tool;paper.disabled=true;editor.readOnly=view.tool==='draw';rich?.enable?.(view.tool!=='draw');drawingCanvas.style.pointerEvents=view.tool==='draw'?'auto':'none';for(const button of viewTools.querySelectorAll('[data-tool]')){const selected=button.dataset.tool===view.tool;button.classList.toggle('active',selected);button.setAttribute('aria-pressed',String(selected));button.disabled=true}for(const control of viewTools.querySelectorAll('.draw-control'))control.hidden=view.tool!=='draw';el('notebook-pdf-tools').hidden=view.layout!=='pdf';if(view.layout==='endless'&&view.tool==='draw'){editorSurface.style.width=currentNotebook.board.width+'px';editorSurface.style.height=currentNotebook.board.height+'px'}else{editorSurface.style.removeProperty('width');editorSurface.style.removeProperty('height');if(view.layout!=='endless')editor.style.removeProperty('height')}renderPages();if(view.layout==='endless'&&view.tool==='type')requestAnimationFrame(()=>fitPage('width'))}
+function applyView(){view.layout=currentNotebook.layout;view.pageView=currentNotebook.pageView;view.tool=currentNotebook.tool;el('notebook-layout').value=view.layout;el('notebook-layout').disabled=true;el('notebook-drawing-ink').value=view.ink;el('notebook-pen-size').value=String(view.pen);book.dataset.layout=view.layout;book.dataset.tool=view.tool;editor.readOnly=view.tool==='draw';rich?.enable?.(view.tool!=='draw');drawingCanvas.style.pointerEvents=view.tool==='draw'?'auto':'none';for(const button of viewTools.querySelectorAll('[data-tool]')){const selected=button.dataset.tool===view.tool;button.classList.toggle('active',selected);button.setAttribute('aria-pressed',String(selected));button.disabled=true}for(const control of viewTools.querySelectorAll('.draw-control'))control.hidden=view.tool!=='draw';el('notebook-pdf-tools').hidden=view.layout!=='pdf';if(view.layout==='endless'&&view.tool==='draw'){editorSurface.style.width=currentNotebook.board.width+'px';editorSurface.style.height=currentNotebook.board.height+'px'}else{editorSurface.style.removeProperty('width');editorSurface.style.removeProperty('height');if(view.layout!=='endless')editor.style.removeProperty('height')}renderPages();if(view.layout==='endless'&&view.tool==='type')requestAnimationFrame(()=>fitPage('width'))}
 el('notebook-drawing-ink').oninput=()=>{view.ink=el('notebook-drawing-ink').value;saveView()};el('notebook-pen-size').oninput=()=>{view.pen=Number(el('notebook-pen-size').value);saveView()};
 el('notebook-draw-tool').onchange=()=>{view.drawTool=el('notebook-draw-tool').value;drawingCanvas.dataset.tool=view.drawTool};el('notebook-shape').onchange=()=>{view.shape=el('notebook-shape').value};
 el('notebook-undo-drawing').onclick=()=>{if(objects().length)objects().pop();else drawing().pop();renderDrawing();renderObjects();persist()};el('notebook-clear-drawing').onclick=()=>{if(!drawing().length&&!objects().length||!confirm('Clear every drawing and object on this page?'))return;setDrawing([]);active.pageObjects[active.pageIndex]=[];renderDrawing();renderObjects();persist()};
@@ -72,9 +87,111 @@ function deletePage(){if(!confirm('Delete page '+(active.pageIndex+1)+'?'))retur
 function movePage(offset){const from=active.pageIndex,to=from+offset;if(to<0||to>=active.pages.length)return;storePage();for(const list of [active.pages,active.pageDeltas,active.pageDrawings,active.pageObjects])if(Array.isArray(list))[list[from],list[to]]=[list[to],list[from]];active.pageIndex=to;loadPage();renderPages();persist()}
 el('notebook-add-page').onclick=()=>addPage();el('notebook-delete-page').onclick=deletePage;el('notebook-move-page-up').onclick=()=>movePage(-1);el('notebook-move-page-down').onclick=()=>movePage(1);el('notebook-page-overview').onclick=()=>{pageOverview=!pageOverview;el('notebook-page-overview').classList.toggle('active',pageOverview);renderPages()};
 function persist(){currentNotebook.activeSection=active.id;state.activeNotebook=currentNotebook.id;state.notes=notebooks[0].sections[0].notes;state.notebookStyle=notebooks[0].sections[0].style;save();el('note-status').textContent='Saving to your account…'}
-function renderFontOptions(){const select=el('notebook-font'),query=el('notebook-font-search').value.trim().toLocaleLowerCase(),category=el('notebook-font-category').value;select.replaceChildren();const matches=fontNames.filter(font=>(!query||font.toLocaleLowerCase().includes(query))&&(!category||fontMetadata.get(font).category===category));if(!matches.includes(currentNotebook.font)){const option=document.createElement('option');option.value=currentNotebook.font;option.textContent=currentNotebook.font+' (current)';select.append(option)}for(const font of matches){const option=document.createElement('option');option.value=font;option.textContent=font;select.append(option)}select.value=currentNotebook.font;el('notebook-font-count').textContent=matches.length+' matching fonts · '+fontNames.length+' total'}
-function applyFont(){const selected=currentNotebook.font;el('notebook-font').value=selected;const data=fontMetadata.get(selected);book.style.setProperty('--note-font',fonts[selected]);el('note-front-cover').style.setProperty('--note-font',fonts[selected]);const result=el('notebook-font-status');if(data.system){result.textContent='Standard font — availability depends on your device.';return}if(loadedFonts.has(selected)){result.textContent='Google Fonts · '+selected;return}result.textContent='Loading '+selected+'…';const link=document.createElement('link');link.rel='stylesheet';const variant=data.variant,weight=variant.replace('i',''),axis=variant.endsWith('i')?':ital,wght@1,'+weight:':wght@'+weight;link.href='https://fonts.googleapis.com/css2?family='+encodeURIComponent(selected).replace(/%20/g,'+')+axis+'&display=swap';link.onload=async()=>{try{if(document.fonts)await document.fonts.load((variant.endsWith('i')?'italic ':'')+weight+' 16px '+JSON.stringify(selected));if(currentNotebook.font===selected)result.textContent='Google Fonts · '+selected}catch{loadedFonts.delete(selected);if(currentNotebook.font===selected)result.textContent='Font could not load. Showing a fallback; choose again to retry.'}};link.onerror=()=>{loadedFonts.delete(selected);if(currentNotebook.font===selected)result.textContent='Font could not load. Check your connection and choose again to retry.'};document.head.append(link);loadedFonts.add(selected)}
-el('notebook-font-search').oninput=renderFontOptions;el('notebook-font-category').onchange=renderFontOptions;
+const fontList=el('notebook-font'),fontSummary=el('notebook-font-current');
+function loadNotebookFont(family){
+ const {system,variant}=fontMetadata.get(family);
+ if(system)return Promise.resolve();
+ if(loadedFonts.has(family))return loadedFonts.get(family);
+ const weight=variant.replace('i',''),italic=variant.endsWith('i');
+ const axis=italic?':ital,wght@1,'+weight:':wght@'+weight;
+ const link=document.createElement('link');
+ link.rel='stylesheet';
+ link.href='https://fonts.googleapis.com/css2?family='+encodeURIComponent(family).replace(/%20/g,'+')+axis+'&display=swap';
+ const request=new Promise((resolve,reject)=>{
+  link.onload=async()=>{
+   try{await document.fonts?.load((italic?'italic ':'')+weight+' 16px '+JSON.stringify(family));resolve()}
+   catch(error){reject(error)}
+  };
+  link.onerror=reject;
+ }).catch(error=>{loadedFonts.delete(family);link.remove();throw error});
+ loadedFonts.set(family,request);
+ document.head.append(link);
+ return request;
+}
+const fontObserver=window.IntersectionObserver&&new window.IntersectionObserver(entries=>{
+ for(const entry of entries){
+  if(!entry.isIntersecting)continue;
+  fontObserver.unobserve(entry.target);
+  loadNotebookFont(entry.target.dataset.font).catch(()=>{});
+ }
+},{root:fontList});
+function styleFontPreview(element,family){
+ const {variant}=fontMetadata.get(family);
+ element.style.fontFamily=fonts[family];
+ element.style.fontWeight=variant.replace('i','');
+ element.style.fontStyle=variant.endsWith('i')?'italic':'normal';
+}
+const fontHistoryKey='study-grove-notebook-fonts',recentFontLimit=24;
+let pinnedFonts=[],recentFonts=[];
+function validFontHistory(values){
+ return Array.isArray(values)?[...new Set(values.filter(font=>fontMetadata.has(font)))]:[];
+}
+try{
+ const saved=JSON.parse(localStorage.getItem(fontHistoryKey));
+ pinnedFonts=validFontHistory(saved?.pinned);
+ recentFonts=validFontHistory(saved?.recent).slice(0,recentFontLimit);
+}catch{}
+function saveFontHistory(){
+ try{localStorage.setItem(fontHistoryKey,JSON.stringify({pinned:pinnedFonts,recent:recentFonts}))}catch{}
+}
+function rememberFont(font){
+ recentFonts=[font,...recentFonts.filter(item=>item!==font)].slice(0,recentFontLimit);
+}
+function renderFontOptions(){
+ const ordered=new Set([...pinnedFonts,...recentFonts,...fontNames]);
+ fontObserver?.disconnect();
+ fontList.replaceChildren();
+ for(const font of ordered){
+  const row=document.createElement('div'),option=document.createElement('button'),pin=document.createElement('button');
+  row.className='notebook-font-row';
+  option.type=pin.type='button';
+  option.className='notebook-font-option';
+  option.dataset.font=pin.dataset.pinFont=font;
+  option.textContent=font;
+  option.setAttribute('aria-pressed',String(font===currentNotebook.font));
+  styleFontPreview(option,font);
+  option.onclick=()=>{
+   currentNotebook.font=font;
+   rememberFont(font);
+   saveFontHistory();
+   applyFont();
+   fontSummary.parentElement.open=false;
+   fontSummary.focus();
+   renderFontOptions();
+   persist();
+  };
+  const pinned=pinnedFonts.includes(font);
+  pin.className='notebook-font-pin';
+  pin.textContent=pinned?'★':'☆';
+  pin.setAttribute('aria-label',(pinned?'Unpin ':'Pin ')+font);
+  pin.setAttribute('aria-pressed',String(pinned));
+  pin.onclick=()=>{
+   pinnedFonts=pinned?pinnedFonts.filter(item=>item!==font):[...pinnedFonts,font];
+   saveFontHistory();
+   renderFontOptions();
+   const replacement=fontList.querySelector('[data-pin-font="'+CSS.escape(font)+'"]');
+   replacement?.focus();
+  };
+  row.append(option,pin);
+  fontList.append(row);
+  if(!fontMetadata.get(font).system)fontObserver?.observe(option);
+ }
+}
+function applyFont(){
+ const selected=currentNotebook.font;
+ fontSummary.textContent=selected;
+ styleFontPreview(fontSummary,selected);
+ book.style.setProperty('--note-font',fonts[selected]);
+ el('note-front-cover').style.setProperty('--note-font',fonts[selected]);
+ const result=el('notebook-font-status');
+ if(fontMetadata.get(selected).system){result.textContent='Standard font · availability depends on your device.';return}
+ result.textContent='Loading '+selected+'…';
+ loadNotebookFont(selected).then(()=>{
+  if(currentNotebook.font===selected)result.textContent='Google Fonts · '+selected;
+ }).catch(()=>{
+  if(currentNotebook.font===selected)result.textContent='Font could not load. Choose it again to retry.';
+ });
+}
 const libraryList=document.createElement('div');libraryList.className='notebook-document-list';el('notebook-select').closest('label').hidden=true;el('notebook-add').before(libraryList);
 function relativeOpened(value){const elapsed=Math.max(0,Date.now()-value),minutes=Math.floor(elapsed/60000);if(minutes<1)return'Just now';if(minutes<60)return minutes+' min ago';const hours=Math.floor(minutes/60);if(hours<24)return hours+' hr ago';const days=Math.floor(hours/24);return days===1?'Yesterday':days+' days ago'}
 function renameNotebook(notebook){const next=prompt('Rename this notebook',notebook.name);if(next===null)return;const value=next.trim().slice(0,60);if(!value)return alert('Enter a notebook name.');notebook.name=value;if(notebook===currentNotebook){el('notebook-name').value=value;el('note-cover-name').textContent=value}drawLibrary();persist()}
@@ -90,31 +207,29 @@ el('notebook-add').onclick=()=>{el('new-notebook-name').value='Notebook '+(noteb
 el('new-notebook-cancel').onclick=()=>createDialog.close();el('new-notebook-layout').onchange=()=>{el('new-notebook-page-view-label').hidden=el('new-notebook-layout').value!=='notebook'};
 const createForm=createDialog.querySelector?.('form');if(createForm)createForm.onsubmit=event=>{if(event.submitter?.value!=='create')return;const paperType=el('new-notebook-paper').value,section=newSection(),layout=el('new-notebook-layout').value;section.style.paper=paperType;ensurePages(section);const notebook={id:crypto.randomUUID(),name:el('new-notebook-name').value.trim().slice(0,60)||'Untitled notebook',font:'Arial',layout,pageView:layout==='notebook'?el('new-notebook-page-view').value:'one',tool:el('new-notebook-tool').value,paper:paperType,board:{width:2400,height:1600},owner:'me',lastOpened:Date.now(),sharedWith:[],sections:[section]};notebooks.push(notebook);openNotebook(notebook);persist()};
 el('notebook-name').oninput=()=>{currentNotebook.name=el('notebook-name').value.trim().slice(0,60)||'Untitled notebook';drawLibrary();el('note-cover-name').textContent=currentNotebook.name;persist()};
-el('notebook-font').onchange=()=>{const value=el('notebook-font').value;if(Object.hasOwn(fonts,value)){currentNotebook.font=value;applyFont();persist()}};
 function drawTabs(){tabs.replaceChildren();sections.forEach((section,index)=>{const button=document.createElement('button');button.type='button';button.className='notebook-side-tab';button.dataset.cover=section.style.cover;button.textContent=section.name;button.setAttribute('aria-pressed',String(section===active));button.setAttribute('aria-controls','note-book');button.onclick=()=>select(section);button.onkeydown=event=>{let next;if(event.key==='ArrowDown')next=(index+1)%sections.length;if(event.key==='ArrowUp')next=(index+sections.length-1)%sections.length;if(event.key==='Home')next=0;if(event.key==='End')next=sections.length-1;if(next!==undefined){event.preventDefault();select(sections[next]);tabs.children[next].querySelector('.notebook-side-tab').focus()}};const row=document.createElement('div');row.className='notebook-tab-row';const remove=document.createElement('button');remove.type='button';remove.className='notebook-tab-remove';remove.textContent='×';remove.setAttribute('aria-label','Delete '+section.name+' notebook tab');remove.onclick=()=>deleteSection(section);row.append(button,remove);tabs.append(row)});el('note-section-count').textContent=sections.length+(sections.length===1?' tab':' tabs');el('note-add-section').disabled=false}
 function deleteSection(section){const index=sections.indexOf(section);if(index<0)return;const files=[...(section.style.files||[]),...(section.style.coverFile?[section.style.coverFile]:[])];sections.splice(index,1);if(!sections.length)sections.push({id:crypto.randomUUID(),name:'My notes',notes:'',style:style()});if(active===section)select(sections[Math.min(index,sections.length-1)]);else changed();const remaining=new Set(notebooks.flatMap(n=>n.sections).flatMap(s=>[...(s.style.files||[]),...(s.style.coverFile?[s.style.coverFile]:[])].map(f=>f.id)));for(const file of files)if(!remaining.has(file.id))void erase(file);const next=Math.min(index,sections.length-1);tabs.children[next]?.querySelector('.notebook-side-tab')?.focus()}
 function fileUrl(file){return '/api/notebook-files?id='+encodeURIComponent(file.id)}
 function drawFiles(){tray.replaceChildren();el('note-cover-decorations').replaceChildren();el('note-attachments').replaceChildren();for(const file of design.files){if(file.type.startsWith('image/')){for(const box of [tray,el('note-cover-decorations')]){const item=document.createElement('div');item.className='uploaded-decoration';const image=document.createElement('img');image.src=fileUrl(file);image.alt=file.name;const remove=document.createElement('button');remove.type='button';remove.textContent='×';remove.setAttribute('aria-label','Remove '+file.name);remove.onclick=()=>removeFile(file);item.append(image,remove);box.append(item)}}else{const row=document.createElement('div');row.className='notebook-file-row';const link=document.createElement('a');link.href=fileUrl(file);link.download=file.name;link.textContent=file.name;const remove=document.createElement('button');remove.type='button';remove.textContent='Remove';remove.setAttribute('aria-label','Remove '+file.name);remove.onclick=()=>removeFile(file);row.append(link,remove);el('note-attachments').append(row)}}}
-function draw(){drawPageNavigation();book.dataset.paper=design.paper;book.dataset.cover=design.cover;el('note-front-cover').dataset.cover=design.cover;paper.value=design.paper;cover.value=design.cover;const heading=design.title.trim()||active.name;el('note-title-preview').textContent=heading;el('note-cover-name').textContent=currentNotebook.name;const picture=el('note-cover-picture');picture.hidden=!design.coverFile;if(design.coverFile)picture.src=fileUrl(design.coverFile);else picture.removeAttribute('src');el('note-remove-cover').hidden=!design.coverFile;drawFiles();drawTabs();renderPages()}
+function draw(){drawPageNavigation();book.dataset.paper=design.paper;book.dataset.cover=design.cover;el('note-front-cover').dataset.cover=design.cover;cover.value=design.cover;const heading=design.title.trim()||active.name;el('note-title-preview').textContent=heading;el('note-cover-name').textContent=currentNotebook.name;const picture=el('note-cover-picture');picture.hidden=!design.coverFile;if(design.coverFile)picture.src=fileUrl(design.coverFile);else picture.removeAttribute('src');el('note-remove-cover').hidden=!design.coverFile;drawFiles();drawTabs();renderPages()}
 async function erase(file){try{const response=await fetch(fileUrl(file),{method:'DELETE'});if(!response.ok)el('note-upload-status').textContent='Removed from the notebook; stored file could not be deleted. Try again later.'}catch{el('note-upload-status').textContent='Removed from the notebook; stored file could not be deleted.'}}
 function removeFile(file){design.files=design.files.filter(f=>f.id!==file.id);changed();void erase(file)}
-let opened=false;el('note-cover-toggle').onclick=()=>{opened=!opened;el('note-pages').hidden=!opened;pageViewport.hidden=!opened;zoomTools.hidden=!opened;viewTools.hidden=!opened;el('note-front-cover').hidden=opened;el('note-cover-toggle').textContent=opened?'Show cover':'Open notebook';el('note-cover-toggle').setAttribute('aria-expanded',String(opened));if(opened)requestAnimationFrame(()=>fitPage('width'))};pageViewport.hidden=true;zoomTools.hidden=true;viewTools.hidden=true;
+let opened=false;el('note-cover-toggle').onclick=()=>{opened=!opened;el('note-pages').hidden=!opened;pageViewport.hidden=!opened;toolbar.hidden=!opened;zoomTools.hidden=!opened;viewTools.hidden=!opened;el('note-front-cover').hidden=opened;el('note-cover-toggle').textContent=opened?'Show cover':'Open notebook';el('note-cover-toggle').setAttribute('aria-expanded',String(opened));if(opened)requestAnimationFrame(()=>fitPage('width'))};pageViewport.hidden=true;zoomTools.hidden=true;viewTools.hidden=true;
 let uploading=false;
 async function upload(input,isCover){if(uploading)return;const files=Array.from(input.files||[]);if(!files.length)return;const target=active;uploading=true;el('note-cover-file').disabled=true;el('note-decoration-file').disabled=true;const result=el('note-upload-status');let saved=0;try{for(const file of files){if(file.size>5242880||file.size<1||!['image/jpeg','image/png','image/webp',...(isCover?[]:['application/pdf'])].includes(file.type))throw Error('Choose '+(isCover?'a JPG, PNG, or WebP picture':'a JPG, PNG, WebP, or PDF file')+' up to 5 MB.');if(!isCover&&target.style.files.length>=20)throw Error('This tab has 20 uploaded files. Remove one before adding more.');result.textContent='Uploading '+file.name+'…';const form=new FormData();form.set('file',file);const response=await fetch('/api/notebook-files',{method:'POST',body:form});const data=await response.json();if(!response.ok)throw Error(data.error||'Upload failed.');if(!validFile(data))throw Error('Unexpected upload response.');if(isCover){const old=target.style.coverFile;target.style.coverFile=data;if(old)void erase(old)}else target.style.files.push(data);saved++;changed()}result.textContent=saved===1?'File saved to your notebook.':saved+' files saved to your notebook.'}catch(error){result.textContent=(saved?saved+' file(s) saved. ':'')+error.message}finally{input.value='';uploading=false;el('note-cover-file').disabled=false;el('note-decoration-file').disabled=false}}
 el('note-cover-file').onchange=()=>upload(el('note-cover-file'),true);el('note-decoration-file').onchange=()=>upload(el('note-decoration-file'),false);el('note-remove-cover').onclick=()=>{if(!design.coverFile)return;const file=design.coverFile;design.coverFile=null;changed();void erase(file)};
 let pageAnimation=null;
 function drawPageNavigation(){el('note-page-previous').disabled=active.pageIndex===0;el('note-page-count').textContent='Page '+(active.pageIndex+1)+' of '+active.pages.length;el('note-page-next').title=active.pageIndex===active.pages.length-1?'Turn to a new blank page':'Next page'}
-function turnPage(direction){if(direction<0&&active.pageIndex===0)return;storePage();if(direction>0&&active.pageIndex===active.pages.length-1){active.pages.push('');active.pageDrawings.push([]);active.pageObjects.push([])}active.pageIndex+=direction;loadPage();drawPageNavigation();renderPages();persist();pageAnimation?.cancel();if(!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches&&book.animate){const angle=direction>0?-12:12;pageAnimation=book.animate([{transform:'perspective(1100px) rotateY('+angle+'deg)',opacity:.65},{transform:'perspective(1100px) rotateY(0deg)',opacity:1}],{duration:280,easing:'ease-out'})}}
+function turnPage(direction,overflow){if(direction<0&&active.pageIndex===0)return;storePage();if(direction>0&&active.pageIndex===active.pages.length-1){active.pages.push('');active.pageDrawings.push([]);active.pageObjects.push([])}active.pageIndex+=direction;loadPage();if(overflow){rich.prepend(overflow.delta);storePage()}drawPageNavigation();renderPages();if(overflow){rich.focus(overflow.index);pageViewport.scrollTop=0}persist();pageAnimation?.cancel();if(!overflow&&!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches&&book.animate){const angle=direction>0?-12:12;pageAnimation=book.animate([{transform:'perspective(1100px) rotateY('+angle+'deg)',opacity:.65},{transform:'perspective(1100px) rotateY(0deg)',opacity:1}],{duration:280,easing:'ease-out'})}}
 el('note-page-previous').onclick=()=>turnPage(-1);el('note-page-next').onclick=()=>turnPage(1);
 document.addEventListener('keydown',event=>{if(!opened||view.tool!=='draw'||event.altKey||event.shiftKey||event.key.toLowerCase()!=='z'||(!event.ctrlKey&&!event.metaKey))return;event.preventDefault();if(objects().length)objects().pop();else if(drawing().length)drawing().pop();renderDrawing();renderObjects();persist()});
 document.addEventListener('keydown',event=>{if(!opened||view.tool!=='draw'||event.key!=='Delete'||event.target.closest?.('[contenteditable],input,select'))return;const remaining=drawing().filter(stroke=>!stroke.selected);if(remaining.length!==drawing().length){event.preventDefault();setDrawing(remaining);renderDrawing();persist()}});
-document.addEventListener('keydown',event=>{if(!opened||document.body.dataset.activeTab!=='notes'||event.repeat||event.isComposing||event.altKey||event.ctrlKey||event.metaKey||event.shiftKey)return;if(event.target.closest?.('input,textarea,select,[contenteditable],summary,#notebook-tool-corner'))return;if(event.key==='ArrowLeft'||event.key==='ArrowRight'){event.preventDefault();turnPage(event.key==='ArrowRight'?1:-1)}});
+document.addEventListener('keydown',event=>{if(!opened||document.body.dataset.activeTab!=='notes'||event.repeat||event.isComposing||event.altKey||event.ctrlKey||event.metaKey||event.shiftKey)return;if(event.target.closest?.('input,textarea,select,[contenteditable],summary,#notebook-toolbar'))return;if(event.key==='ArrowLeft'||event.key==='ArrowRight'){event.preventDefault();turnPage(event.key==='ArrowRight'?1:-1)}});
 function changed(){draw();persist()}
 function select(section){active=section;ensurePages(active);design=active.style;title.value=design.title;name.value=active.name;loadPage();draw();applyView();persist()}
 if(!rich)editor.oninput=()=>{storePage();resizeEditor();paginateIfNeeded();persist()};
 name.oninput=()=>{active.name=name.value.trim().slice(0,24)||'Untitled';changed()};
 el('note-add-section').onclick=()=>{const section={id:crypto.randomUUID(),name:'Section '+(sections.length+1),notes:'',style:style({cover:covers[sections.length%covers.length],paper:currentNotebook.paper})};sections.push(section);select(section);name.focus();name.select()};
-paper.onchange=()=>{design.paper=papers.includes(paper.value)?paper.value:'college';changed()};cover.onchange=()=>{design.cover=covers.includes(cover.value)?cover.value:'sage';changed()};title.oninput=()=>{design.title=title.value.slice(0,60);changed()};
-paper.replaceChildren(...[['college','College ruled'],['wide','Wide ruled'],['dotted','Dotted'],['grid','Grid / graph'],['blank','Blank']].map(([value,label])=>{const option=document.createElement('option');option.value=value;option.textContent=label;return option}));
+cover.onchange=()=>{design.cover=covers.includes(cover.value)?cover.value:'sage';changed()};title.oninput=()=>{design.title=title.value.slice(0,60);changed()};
 title.value=design.title;name.value=active.name;loadPage();state.activeNotebook=currentNotebook.id;currentNotebook.activeSection=active.id;el('notebook-name').value=currentNotebook.name;state.notebookStyle=notebooks[0].sections[0].style;draw();drawLibrary();applyView();
 })();
