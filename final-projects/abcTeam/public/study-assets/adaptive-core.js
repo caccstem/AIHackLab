@@ -6,7 +6,7 @@ const int=(rng,a,b)=>a+Math.floor(rng()*(b-a+1));
 const gcd=(a,b)=>{a=Math.abs(a);b=Math.abs(b);while(b){const t=b;b=a%b;a=t}return a||1};
 const fraction=(n,d)=>{const g=gcd(n,d);return d/g===1?String(n/g):(n/g)+'/'+(d/g)};
 function number(value){const text=String(value).normalize('NFKC').trim().replace(/−/g,'-').replace(/[⁄∕]/g,'/').replace(/[٠-٩]/g,c=>String(c.codePointAt(0)-1632)).replace(/[۰-۹]/g,c=>String(c.codePointAt(0)-1776));let m=text.match(/^([+-]?\d+)\s*\/\s*([+-]?\d+)$/);if(m)return Number(m[2])?Number(m[1])/Number(m[2]):NaN;m=text.match(/^([+-]?\d+)\s+(\d+)\s*\/\s*(\d+)$/);if(m)return Number(m[3])?Number(m[1])+(m[1].startsWith('-')?-1:1)*Number(m[2])/Number(m[3]):NaN;return /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(text)?Number(text):NaN}
-function check(q,value){if(q.kind==='number'){const n=number(value);return Number.isFinite(n)&&Math.abs(n-q.value)<=(Number.isInteger(q.value)?0:1e-9*Math.max(1,Math.abs(q.value)))}if(q.kind==='language'){const parts=String(value).split(/[;；؛\n]+/).map(part=>norm(part,q.locale));return parts.length===q.groups.length&&q.groups.every((choices,i)=>choices.some(answer=>norm(answer,q.locale)===parts[i]))}return (q.answers||[q.answer]).some(answer=>norm(answer)===norm(value))}
+function check(q,value){if(q.saved&&window.StudyCardFormats)return (q.answers||[q.answer]).some(answer=>window.StudyCardFormats.matches(answer,value));if(q.kind==='number'){const n=number(value);return Number.isFinite(n)&&Math.abs(n-q.value)<=(Number.isInteger(q.value)?0:1e-9*Math.max(1,Math.abs(q.value)))}if(q.kind==='language'){const parts=String(value).split(/[;；؛\n]+/).map(part=>norm(part,q.locale));return parts.length===q.groups.length&&q.groups.every((choices,i)=>choices.some(answer=>norm(answer,q.locale)===parts[i]))}return (q.answers||[q.answer]).some(answer=>norm(answer)===norm(value))}
 function progress(old,correct,key){const p={level:1,streak:0,correct:0,attempts:0,recent:[],...old};p.level=Math.min(5,Math.max(1,Number(p.level)||1));p.attempts++;if(correct){p.correct++;p.streak++;if(p.streak>=3){p.level=Math.min(5,p.level+1);p.streak=0}}else{p.level=Math.max(1,p.level-1);p.streak=0}p.recent=[...(Array.isArray(p.recent)?p.recent:[]).filter(k=>k!==key),key].slice(-30);return p}
 function mathQuestion(deck,level=1,rng=Math.random){const id=deck.id||'',lim=[0,10,25,50,100,500][level]||10,n=()=>int(rng,1,lim),signed=()=>int(rng,level>=3?-lim:1,lim),a=n(),b=n(),x=signed();let prompt='',value=0,answer='',explanation='';
 if(id.includes('place-value')){const unit=10**Math.min(4,level),v=int(rng,10,10**(level+2));prompt='Round '+v+' to the nearest '+unit+'.';value=Math.round(v/unit)*unit;explanation='Divide by the place value, round, then multiply back.'}
@@ -46,8 +46,40 @@ else return null;
 if(!Number.isFinite(value))return null;return {key:'m:'+hash(prompt),prompt,kind:'number',value,answer:answer||String(value),explanation,instruction:'Use digits, a decimal point, or a fraction. Equivalent fractions are accepted.',hint:level===1?explanation:'',source:'Generated math variation'};
 }
 const stop=new Set('the a an and or to in on of is are with by for as it its that this from at can be each both some into has have not than then their they when what which using through does do also one all'.split(' '));
-function clozeQuestion(cards,level=1,rng=Math.random){if(!cards.length)return null;const card=cards[int(rng,0,cards.length-1)],matches=[...String(card.answer).matchAll(/[\p{L}\p{N}]+(?:[’'-][\p{L}\p{N}]+)*/gu)].filter(m=>(m[0].length>=3||/^\d+$/.test(m[0]))&&!stop.has(norm(m[0])));if(!matches.length)return {key:'c:'+hash(card.question+'|'+card.answer),prompt:card.question,kind:'text',answer:card.answer,answers:[card.answer],explanation:card.answer,instruction:'Type the saved answer. Case and punctuation are ignored.',source:'Your saved card'};const count=Math.min(matches.length,level<=2?1:level-1);const pool=matches.slice();const selected=[];while(selected.length<count)selected.push(pool.splice(int(rng,0,pool.length-1),1)[0]);selected.sort((a,b)=>a.index-b.index);let text=card.answer;for(const m of selected.slice().reverse())text=text.slice(0,m.index)+'____'+text.slice(m.index+m[0].length);const answer=selected.map(m=>m[0]).join(' ');return {key:'c:'+hash(card.question+'|'+text),prompt:card.question,context:text,kind:'text',answer,explanation:card.answer,instruction:'Fill the blank'+(count>1?'s in order, separated by spaces.':'.')+' Match the saved wording; case and punctuation are ignored.',hint:level===1&&answer.length>2?'First letter: '+[...answer][0]:'',source:'Recall from your saved card'};}
-function nextCard({cards,deck,level=1,seen=new Set(),rng=Math.random}){for(let attempt=0;attempt<200;attempt++){const q=(deck&&deck.subject==='Math'?mathQuestion(deck,level,rng):null)||clozeQuestion(cards,level,rng);if(q&&!seen.has(q.key)){seen.add(q.key);return q}}return null}
+function clozeQuestion(cards,level=1,rng=Math.random){if(!cards.length)return null;const card=cards[int(rng,0,cards.length-1)],saved=savedFormatQuestion(card,rng);if(saved)return saved;const matches=[...String(card.answer).matchAll(/[\p{L}\p{N}]+(?:[’'-][\p{L}\p{N}]+)*/gu)].filter(m=>(m[0].length>=3||/^\d+$/.test(m[0]))&&!stop.has(norm(m[0])));if(!matches.length)return {key:'c:'+hash(card.question+'|'+card.answer),prompt:card.question,kind:'text',answer:card.answer,answers:[card.answer],explanation:card.answer,instruction:window.StudyCardFormats?.answerHint(card.answer)||'Type the saved answer. Case and punctuation are ignored.',source:'Your saved card'};const count=Math.min(matches.length,level<=2?1:level-1);const pool=matches.slice();const selected=[];while(selected.length<count)selected.push(pool.splice(int(rng,0,pool.length-1),1)[0]);selected.sort((a,b)=>a.index-b.index);let text=card.answer;for(const m of selected.slice().reverse())text=text.slice(0,m.index)+'____'+text.slice(m.index+m[0].length);const answer=selected.map(m=>m[0]).join(' ');return {key:'c:'+hash(card.question+'|'+text),prompt:card.question,context:text,kind:'text',answer,explanation:card.answer,instruction:count>1?'Type '+count+' missing words in order, separated by spaces.':
+ (window.StudyCardFormats?.answerHint(answer,{blank:true})||'Type the missing word.'),hint:level===1&&answer.length>2?'First letter: '+[...answer][0]:'',source:'Recall from your saved card'};}
+function reverseCardQuestion(cards,rng){
+ if(!cards.length)return null;
+ const card=cards[int(rng,0,cards.length-1)],formats=window.StudyCardFormats;
+ if(!formats)return null;
+ const face=formats.side(card,true,cards);
+ const example=!!card.example&&card.example===card.reverseAnswer;
+ const multiple=face.format==='multiple-choice';
+ return {key:'reverse:'+hash(card.question+'|'+card.answer),prompt:face.question,kind:'text',saved:true,answer:face.answer,
+  answers:[face.answer],choices:multiple?formats.shuffle(face.choices,rng):[],
+  instruction:multiple?'Choose the full example sentence.':formats.answerHint(face.answer,{reverse:true,example,term:!!card.term&&!example}),
+  source:'Saved card · Back to front',explanation:''};
+}
+function savedFormatQuestion(card,rng){
+ const formats=window.StudyCardFormats,formatted=card?.format&&formats?.tidy(card);
+ if(!formatted)return null;
+ const {question,answer,format,choices}=formatted;
+ return {key:'saved:'+hash(question+'|'+answer+'|'+format),prompt:question,kind:'text',saved:true,answer,
+  answers:[answer],choices:format==='multiple-choice'?formats.shuffle(choices,rng):[],
+  explanation:formatted.example||'',source:'Your saved card',
+  instruction:format==='multiple-choice'?'Choose the correct answer.':
+   formats.answerHint(answer,{blank:format==='fill-in-the-blank'})};
+}
+function nextCard({cards,deck,level=1,seen=new Set(),rng=Math.random,direction='front'}){
+ for(let attempt=0;attempt<200;attempt++){
+  // Alternate directions on retries so a constant RNG cannot hide an unreviewed side.
+  const reverse=direction==='back'||(direction==='both'&&(seen.size+attempt)%2===1);
+  const q=reverse?reverseCardQuestion(cards,rng):
+   (deck&&deck.subject==='Math'?mathQuestion(deck,level,rng):null)||clozeQuestion(cards,level,rng);
+  if(q&&!seen.has(q.key)){seen.add(q.key);return q}
+ }
+ return null;
+}
 function languageQuestion(language,level=1,rng=Math.random){const count=level<=2?1:Math.min(4,level-1),pool=language.words.slice(),chosen=[];while(chosen.length<count&&pool.length)chosen.push(pool.splice(int(rng,0,pool.length-1),1)[0]);const prompt=language.code==='en'?'Write the English word'+(count>1?'s':'')+' for: '+chosen.map(w=>w.clue).join(' ; '):'Translate into '+language.name+': '+chosen.map(w=>w.english).join(' ; ');const groups=chosen.map(w=>w.answers);return {key:'l:'+language.code+':'+chosen.map(w=>w.id).join('-'),prompt,groups,locale:language.code,kind:'language',answer:groups.map(a=>a[0]).join(' ; '),explanation:'Accepted examples: '+groups.map(a=>a.join(' / ')).join(' ; '),instruction:count>1?'Keep the same order. Separate each answer with a semicolon (;).':'Type one answer. Use the target script or a listed romanization. Accents and script distinctions are preserved.',hint:level===1?'First character: '+[...groups[0][0]][0]:'',source:'Beginner vocabulary · '+language.name};}
 function nextLanguage({language,level=1,seen=new Set(),rng=Math.random}){for(let i=0;i<200;i++){const q=languageQuestion(language,level,rng);if(!seen.has(q.key)){seen.add(q.key);return q}}return null}
 window.StudyPractice={norm,number,check,progress,mathQuestion,clozeQuestion,nextCard,languageQuestion,nextLanguage};

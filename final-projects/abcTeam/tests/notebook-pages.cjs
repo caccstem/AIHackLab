@@ -54,4 +54,58 @@ test('selecting a shape activates it and saves its final endpoints on the curren
  restored.el('note-page-previous').onclick();
  assert.equal(restored.state.notebooks[0].sections[0].pageDrawings[0][0].shape,'line');
 });
+test('captured strokes keep off-page coordinates so the canvas clips them',()=>{
+ const h=setup({notebooks:[{id:'drawing',tool:'draw',sections:[{id:'notes',name:'Notes'}]}]});
+ const canvas=h.created.find(node=>node.className==='notebook-drawing-canvas');
+ const points=h.state.notebooks[0].sections[0].pageDrawings;
+ canvas.onpointerdown({pointerId:1,clientX:400,clientY:400});
+ canvas.onpointermove({pointerId:1,clientX:1000,clientY:450});
+ canvas.onpointermove({pointerId:1,clientX:1100,clientY:600});
+ canvas.onpointerup({type:'pointerup',pointerId:1});
+ assert.equal(points[0][0].points[2][0],1000/816);
+ assert.equal(points[0][0].points[3][0],1100/816);
+ const picker=h.el('notebook-shape');
+ picker.value='line';
+ picker.onchange();
+ canvas.onpointerdown({pointerId:1,clientX:400,clientY:400});
+ canvas.onpointerup({type:'pointerup',pointerId:1,clientX:-100,clientY:500});
+ assert.equal(points[0][1].points[1][0],-100/816);
+});
+
 test('integrated zoom retains bounds and fit controls',()=>{const h=setup();h.el('note-cover-toggle').onclick();assert.equal(h.el('notebook-zoom-level').value,'50%');h.el('notebook-zoom').value='500';h.el('notebook-zoom').oninput();assert.equal(h.el('notebook-zoom-level').value,'200%');h.el('notebook-zoom').value='5';h.el('notebook-zoom').oninput();assert.equal(h.el('notebook-zoom-level').value,'25%')});
+
+test('typing and arrow keys in Endless mode preserve manual zoom and scroll',()=>{
+ const h=setup({notebooks:[{
+  id:'endless',layout:'endless',sections:[{id:'notes',name:'Notes'}]
+ }]});
+ h.el('note-cover-toggle').onclick();
+ h.el('notebook-zoom').value='125';
+ h.el('notebook-zoom').oninput();
+ const viewport=h.created.find(node=>node.className==='notebook-page-viewport');
+ viewport.scrollTop=300;
+ viewport.scrollTo=()=>{throw Error('Typing should not reset the viewport')};
+ const editor=h.el('notebook');
+ editor.querySelector('.ql-editor').scrollHeight=980;
+ editor.value='Typed text';
+ editor.oninput();
+ assert.equal(editor.style.height,'1020px');
+ assert.equal(h.el('notebook-zoom-level').textContent,'125%');
+ assert.equal(viewport.scrollTop,300);
+ h.handlers.keydown({key:'ArrowRight',target:{closest:()=>null},preventDefault(){throw Error('Endless has no page shortcut')}});
+ assert.equal(h.state.notebooks[0].sections[0].pageIndex,0);
+});
+
+test('Endless writing fits the viewport while Endless drawing retains a wider scrollable board',()=>{
+ const open=tool=>setup({notebooks:[{
+  id:'endless',layout:'endless',tool,sections:[{id:'notes',name:'Notes'}]
+ }]});
+ for(const tool of ['type','draw']){
+  const h=open(tool);
+  h.el('note-cover-toggle').onclick();
+  const viewport=h.created.find(node=>node.className==='notebook-page-viewport');
+  const shell=h.created.find(node=>node.className==='notebook-page-shell');
+  assert.equal(viewport.dataset.layout,'endless');
+  assert.equal(viewport.dataset.tool,tool);
+  assert.equal(shell.style.width==='100%',tool==='type');
+ }
+});
