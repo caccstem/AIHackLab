@@ -205,3 +205,5 @@ The home page asks learners to choose a starting streak goal of 7, 10, or 20 con
 Goal selection, progress, and milestone history save in the existing browser state. Missing a day resets the streak progress but keeps the selected goal. Completed rewards remain earned. The picker appears near the top of the home page and on quest results, with progress bars and completion feedback. No account is required.
 
 Run `node tests/streak-goals.test.cjs` to check all requested targets, exact 50-point rewards, same-day and reload idempotency, completed-quest-only counting, saved goals, missed days, and calendar-day counting across daylight saving changes. Conversation checkpoint regressions also pass. Safari preview was blocked by computer-use permissions; automated checks passed.
+
+The Little overalls outfit now has a wider bib and lower section, a lower hem, and adjusted pocket/button placement to fit the broad shorter animal bodies. The sleeveless undershirt and existing body clipping remain. Cat/dog previews rendered and inspected; all ten animal overall variants update, while every other outfit SVG remains identical.
