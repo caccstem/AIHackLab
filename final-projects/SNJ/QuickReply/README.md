@@ -40,3 +40,23 @@ The extension checks the latest visible Gmail message against active rules. Its 
 - `web/` — reply library dashboard
 - `extension/` — Chrome Manifest V3 extension for Gmail
 - `data/rules.json` — local rules database created on first save
+
+## Event workspaces (local MVP)
+
+The dashboard now centers on event workspaces. Start `python3 server.py`, open
+http://127.0.0.1:8766, and sign in or create a local account.
+
+- **My Workspaces:** create a workspace with an event name and description. Share its invite code.
+- **Joined Workspaces:** join an event using its code. Chat shows your own questions and the event owner's approved replies. Other attendees cannot read your private chat.
+- **Owner inbox:** write an answer, review it, and select **Approve & send**. Each approved answer becomes a saved suggestion for matching questions in this event. Suggestions remain private drafts until approved; unanswered questions never receive an invented answer.
+- **FAQ:** an answered question appears after eight matching submissions from at least two distinct accounts. Repeated submissions by one person alone do not qualify. Matching ignores case, punctuation, and whitespace; paraphrases are not merged in this version.
+- Updates are polled every five seconds. Workspace data persists in ignored `data/workspaces.json`. Draft edits stay in memory while navigating and are cleared on sign-out.
+
+Workspaces currently use the local Python API and local accounts. The existing
+Supabase schema and extension remain for the older personal reply library;
+they do not sync event workspaces or event answers. Leave the Supabase website
+configuration empty for this version. Separate computers do not share local
+workspaces: a shared deployed backend is needed before inviting remote users.
+Existing personal replies are retained and are not automatically copied into events.
+
+Run workspace behavior checks with `python3 -m unittest -v test_workspaces.py`.

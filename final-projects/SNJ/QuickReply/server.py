@@ -10,6 +10,7 @@ import json
 import re
 import secrets
 import uuid
+from workspaces import operate
 
 
 ROOT = Path(__file__).resolve().parent
@@ -109,6 +110,8 @@ class Handler(BaseHTTPRequestHandler):
         if route == "/api/auth/me":
             user = self.auth_user()
             return self.send_json({"user": {"email": user["email"]}} if user else {"error": "Sign in required"}, 200 if user else 401)
+        if route == "/api/workspaces":
+            return self.workspace_request("list", {})
         if route == "/api/rules":
             user = self.auth_user()
             if not user:
@@ -136,6 +139,9 @@ class Handler(BaseHTTPRequestHandler):
             payload = self.request_payload()
         except (ValueError, json.JSONDecodeError) as error:
             return self.send_json({"error": str(error)}, 400)
+
+        if route.startswith("/api/workspaces/"):
+            return self.workspace_request(route.rsplit("/", 1)[-1], payload)
 
         if route in {"/api/auth/register", "/api/auth/login"}:
             email = str(payload.get("email", "")).strip().lower()
@@ -204,6 +210,23 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json({"rules": cleaned})
 
         return self.send_json({"error": "Not found"}, 404)
+
+    def workspace_request(self, action, payload):
+        user = self.auth_user()
+        if not user:
+            return self.send_json({"error": "Sign in required"}, 401)
+        try:
+            with FILE_LOCK:
+                path = DATA / "workspaces.json"
+                state = read_json(path, {"workspaces": []})
+                result = operate(state, user, action, payload)
+                if action != "list":
+                    write_json(path, state)
+            return self.send_json(result)
+        except PermissionError as error:
+            return self.send_json({"error": str(error)}, 403)
+        except ValueError as error:
+            return self.send_json({"error": str(error)}, 400)
 
     def log_message(self, _format, *_args):
         pass
