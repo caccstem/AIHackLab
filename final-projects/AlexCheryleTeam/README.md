@@ -197,3 +197,11 @@ Checks cover per-lesson thresholds, duplicate settlement, typed and microphone v
 Each lesson now has exactly three available conversation checkpoints, unlocked at three, six, and nine completed regular quests. Cards show progress out of three and a finished state after the last checkpoint; additional regular quests do not unlock a fourth. Checkpoint intro/results show their sequence number. Checks cover all 18 lessons, threshold boundaries, the cap after extra quests, legacy completion counts, and existing conversation reward/answer behavior.
 
 Dog-only ear refinement: smaller rounded drooping ears replace the long oval ears, with softer fold highlights. All 13 dog outfit variants update; every non-dog avatar SVG is byte-identical to its pre-change rendering. Final dog preview rendered and inspected, with all SVG variants validating.
+
+## Personal streak goals
+
+The home page asks learners to choose a starting streak goal of 7, 10, or 20 consecutive days. Only days with a completed qualifying mini quest grow the streak; visits, partial quests, final tests, and short conversation checkpoints do not count. Reaching the selected goal automatically awards 50 avatar points once and asks for a longer target, initially 50, 60, or 70 days. Later choices stay ahead of the current streak and completed targets. Goals are total consecutive streak lengths, not additional days.
+
+Goal selection, progress, and milestone history save in the existing browser state. Missing a day resets the streak progress but keeps the selected goal. Completed rewards remain earned. The picker appears near the top of the home page and on quest results, with progress bars and completion feedback. No account is required.
+
+Run `node tests/streak-goals.test.cjs` to check all requested targets, exact 50-point rewards, same-day and reload idempotency, completed-quest-only counting, saved goals, missed days, and calendar-day counting across daylight saving changes. Conversation checkpoint regressions also pass. Safari preview was blocked by computer-use permissions; automated checks passed.
