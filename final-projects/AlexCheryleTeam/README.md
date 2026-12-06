@@ -4,7 +4,7 @@
 
 Team members: Alex, Cheryl
 
-A mobile-friendly Mandarin learning app with a soft blue theme, a home-page chibi avatar, and bottom navigation for learning, vocabulary, avatars, and conversation.
+A mobile-friendly Mandarin learning app with a soft blue theme, a home-page chibi avatar, and bottom navigation for learning, vocabulary, and avatars, with conversation checkpoints inside the lesson path.
 
 ## Run locally
 
@@ -185,3 +185,11 @@ Regular quests are capped at twelve actual questions: word quests use nine core 
 Sleeveless outfits now cover the entire animal torso using the exact body outline, from neck to feet and across both sides. Heads, resting paws, and tails remain visible; styling details and the shorter-body transform are preserved. All animal outfit body paths match the torso path exactly. Rendered sweater/dress/overalls previews inspected; SVG, try-on, and purchase checks pass.
 
 Mini-quest writing questions now show Skip all writing, and speaking questions show Skip all speaking. Each marks all remaining unanswered questions of that type skipped across the current quest, including both pronunciation and spoken-response modes. Other skills remain available; completed checks are preserved, skipped work earns no credit, and new quests reset the skip behavior. Continue after a completed answer behaves normally. Final-test behavior remains unchanged. Targeted checks cover cross-character/category skipping, mixed speaking modes, cleanup, no state credit, Continue, final behavior, and labels.
+
+## Conversation checkpoints in lessons
+
+The standalone Conversation tab has been removed. A special checkpoint unlocks after every three completed regular quests in the same lesson, with progress shown on lesson cards and an offer on quest results. The next-quest button leads into an available checkpoint, while an explicit regular-quest option keeps the bonus challenge optional.
+
+Each checkpoint reviews up to three replies drawn from that lesson’s practiced targets, then checks six contextual Chinese responses split between typing and speaking. Short lesson banks repeat targets to keep six checks. There are no handwriting tasks. Existing microphone permission and skip-all speaking controls apply. Checkpoints do not grant vocabulary mastery, count toward the next checkpoint, or change the required final test. A passed checkpoint grants five avatar points once; skipped or hinted checks leave it pending. Legacy regular-quest history can unlock an initial checkpoint. The three-tab bottom navigation adapts to phones.
+
+Checks cover per-lesson thresholds, duplicate settlement, typed and microphone verification gates, six-question plans, progress/reward idempotency, skipped attempts, next unlocks, vocabulary/streak preservation, and removal of the old tab. Live browser/microphone QA was unavailable.
