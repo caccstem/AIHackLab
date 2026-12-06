@@ -195,3 +195,5 @@ Each checkpoint reviews up to three replies drawn from that lesson’s practiced
 Checks cover per-lesson thresholds, duplicate settlement, typed and microphone verification gates, six-question plans, progress/reward idempotency, skipped attempts, next unlocks, vocabulary/streak preservation, and removal of the old tab. Live browser/microphone QA was unavailable.
 
 Each lesson now has exactly three available conversation checkpoints, unlocked at three, six, and nine completed regular quests. Cards show progress out of three and a finished state after the last checkpoint; additional regular quests do not unlock a fourth. Checkpoint intro/results show their sequence number. Checks cover all 18 lessons, threshold boundaries, the cap after extra quests, legacy completion counts, and existing conversation reward/answer behavior.
+
+Dog-only ear refinement: smaller rounded drooping ears replace the long oval ears, with softer fold highlights. All 13 dog outfit variants update; every non-dog avatar SVG is byte-identical to its pre-change rendering. Final dog preview rendered and inspected, with all SVG variants validating.
