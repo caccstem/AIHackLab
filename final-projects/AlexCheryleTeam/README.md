@@ -225,3 +225,5 @@ Conversation typing questions now accept normal-keyboard pinyin and convert it i
 The converter uses a local dictionary of course vocabulary/phrases plus reliably aligned character syllables. It supports all course reply entries, rather than being a general-purpose Chinese input method, and sends no text to an external conversion service. Wrong Chinese replies still fail; conversion alone does not pass or award mastery. Non-conversation quizzes and finals keep their existing input rules.
 
 Run `node tests/pinyin-input.test.cjs` for course coverage, normalization, candidates, conversion/undo/Enter, ambiguous words, wrong answers, native composition, stale callbacks, incremental text, and conversation-only scope. Required-checkpoint and streak-goal regression tests also pass. Live browser/keyboard QA was unavailable.
+
+Dog ears now follow the supplied puppy reference with broader soft drop-ear shapes, small rounded lower lobes, warm natural coloring, and short highlight marks. Custom fur colors still shade the ears consistently. The final dog preview was rendered and inspected; all 13 dog outfit variants update, while every non-dog avatar SVG remains unchanged.
