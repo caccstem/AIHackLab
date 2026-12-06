@@ -217,3 +217,11 @@ Conversation checkpoints are now required at the existing three/six/nine regular
 All six Chinese replies must be answered. Checkpoint Continue stays disabled while an answer is pending, and the shared advance handler refuses unanswered checkpoint skips. Speaking replies offer Type this reply instead, so unavailable microphone support does not block required conversation progress. Exact Chinese matching is still required. Hints are hidden during the checkpoint quiz; the preparation screen remains available before starting. Regular mini-quest skip-all controls remain unchanged. Checkpoints still do not mark vocabulary or pronunciation mastery. Progress percentages and remaining-test estimates include the required checkpoints.
 
 Run `node tests/required-checkpoints.test.cjs` to verify threshold gates, regular/final bypass prevention, all six required replies, typed fallback, completion/reward gates, and preserved vocabulary mastery. Streak-goal regression tests also pass. Live browser/microphone QA was unavailable.
+
+## Built-in pinyin input for conversation
+
+Conversation typing questions now accept normal-keyboard pinyin and convert it into Chinese before grading. Students can type nihao, ni hao, ni3 hao3, or accented pinyin; v/u: supports ü. Tap a Chinese candidate, press Enter, or use Convert pinyin to commit it. Checking an unambiguous pinyin reply converts and grades it directly; ambiguous homophones require a candidate selection. Undo restores the pinyin before an unedited conversion. Chinese keyboards still work normally.
+
+The converter uses a local dictionary of course vocabulary/phrases plus reliably aligned character syllables. It supports all course reply entries, rather than being a general-purpose Chinese input method, and sends no text to an external conversion service. Wrong Chinese replies still fail; conversion alone does not pass or award mastery. Non-conversation quizzes and finals keep their existing input rules.
+
+Run `node tests/pinyin-input.test.cjs` for course coverage, normalization, candidates, conversion/undo/Enter, ambiguous words, wrong answers, native composition, stale callbacks, incremental text, and conversation-only scope. Required-checkpoint and streak-goal regression tests also pass. Live browser/keyboard QA was unavailable.
