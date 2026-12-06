@@ -188,7 +188,7 @@ Mini-quest writing questions now show Skip all writing, and speaking questions s
 
 ## Conversation checkpoints in lessons
 
-The standalone Conversation tab has been removed. A special checkpoint unlocks after every three completed regular quests in the same lesson, with progress shown on lesson cards and an offer on quest results. The next-quest button leads into an available checkpoint, while an explicit regular-quest option keeps the bonus challenge optional.
+The standalone Conversation tab has been removed. A special checkpoint unlocks after every three completed regular quests in the same lesson, with progress shown on lesson cards and an offer on quest results. The next-quest button leads into an available checkpoint, and the checkpoint must be completed before continuing that lesson.
 
 Each checkpoint reviews up to three replies drawn from that lesson’s practiced targets, then checks six contextual Chinese responses split between typing and speaking. Short lesson banks repeat targets to keep six checks. There are no handwriting tasks. Existing microphone permission and skip-all speaking controls apply. Checkpoints do not grant vocabulary mastery, count toward the next checkpoint, or change the required final test. A passed checkpoint grants five avatar points once; skipped or hinted checks leave it pending. Legacy regular-quest history can unlock an initial checkpoint. The three-tab bottom navigation adapts to phones.
 
@@ -209,3 +209,11 @@ Run `node tests/streak-goals.test.cjs` to check all requested targets, exact 50-
 The Little overalls outfit now has a wider bib and lower section, a lower hem, and adjusted pocket/button placement to fit the broad shorter animal bodies. The sleeveless undershirt and existing body clipping remain. Cat/dog previews rendered and inspected; all ten animal overall variants update, while every other outfit SVG remains identical.
 
 Removed Red panda from avatar selection and its rendering branches. Saved red-panda avatars switch to the free cat while retaining names, outfits, accessories, points, owned-item history, and learning progress. The removed item cannot be previewed or purchased. Migration/reload checks pass; all remaining avatar SVGs match their previous artwork.
+
+## Required conversation checkpoints
+
+Conversation checkpoints are now required at the existing three/six/nine regular-quest thresholds. Starting another regular quest or review in that lesson redirects to a pending checkpoint. All three checkpoints are required to unlock its final and to reach full lesson completion; final settlement also enforces this requirement. Learners may leave the screen, but returning to the lesson cannot bypass the checkpoint.
+
+All six Chinese replies must be answered. Checkpoint Continue stays disabled while an answer is pending, and the shared advance handler refuses unanswered checkpoint skips. Speaking replies offer Type this reply instead, so unavailable microphone support does not block required conversation progress. Exact Chinese matching is still required. Hints are hidden during the checkpoint quiz; the preparation screen remains available before starting. Regular mini-quest skip-all controls remain unchanged. Checkpoints still do not mark vocabulary or pronunciation mastery. Progress percentages and remaining-test estimates include the required checkpoints.
+
+Run `node tests/required-checkpoints.test.cjs` to verify threshold gates, regular/final bypass prevention, all six required replies, typed fallback, completion/reward gates, and preserved vocabulary mastery. Streak-goal regression tests also pass. Live browser/microphone QA was unavailable.
