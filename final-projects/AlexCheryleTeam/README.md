@@ -4,7 +4,7 @@
 
 Team members: Alex, Cheryl
 
-A mobile-friendly Mandarin learning app with a soft blue theme, a home-page chibi avatar, and bottom navigation for learning, vocabulary, avatars, and conversation.
+A mobile-friendly Mandarin learning app with a soft blue theme, a home-page chibi avatar, and bottom navigation for learning, vocabulary, and avatars, with conversation checkpoints inside the lesson path.
 
 ## Run locally
 
@@ -183,3 +183,45 @@ Regular quests now select exactly one writing character and keep its four writin
 Regular quests are capped at twelve actual questions: word quests use nine core checks with one writing check expanded into four stages, yielding twelve. Phrase-only quests and the optional beginner quiz remain ten questions. One writing character, mixed skills, and full final coverage are preserved; lesson cards and remaining-test estimates reflect the shorter length. Planner checks cover all word-bearing levels, target counts, writing stages, response modes, and beginner progression/rewards.
 
 Sleeveless outfits now cover the entire animal torso using the exact body outline, from neck to feet and across both sides. Heads, resting paws, and tails remain visible; styling details and the shorter-body transform are preserved. All animal outfit body paths match the torso path exactly. Rendered sweater/dress/overalls previews inspected; SVG, try-on, and purchase checks pass.
+
+Mini-quest writing questions now show Skip all writing, and speaking questions show Skip all speaking. Each marks all remaining unanswered questions of that type skipped across the current quest, including both pronunciation and spoken-response modes. Other skills remain available; completed checks are preserved, skipped work earns no credit, and new quests reset the skip behavior. Continue after a completed answer behaves normally. Final-test behavior remains unchanged. Targeted checks cover cross-character/category skipping, mixed speaking modes, cleanup, no state credit, Continue, final behavior, and labels.
+
+## Conversation checkpoints in lessons
+
+The standalone Conversation tab has been removed. A special checkpoint unlocks after every three completed regular quests in the same lesson, with progress shown on lesson cards and an offer on quest results. The next-quest button leads into an available checkpoint, and the checkpoint must be completed before continuing that lesson.
+
+Each checkpoint reviews up to three replies drawn from that lesson’s practiced targets, then checks six contextual Chinese responses split between typing and speaking. Short lesson banks repeat targets to keep six checks. There are no handwriting tasks. Existing microphone permission and skip-all speaking controls apply. Checkpoints do not grant vocabulary mastery, count toward the next checkpoint, or change the required final test. A passed checkpoint grants five avatar points once; skipped or hinted checks leave it pending. Legacy regular-quest history can unlock an initial checkpoint. The three-tab bottom navigation adapts to phones.
+
+Checks cover per-lesson thresholds, duplicate settlement, typed and microphone verification gates, six-question plans, progress/reward idempotency, skipped attempts, next unlocks, vocabulary/streak preservation, and removal of the old tab. Live browser/microphone QA was unavailable.
+
+Each lesson now has exactly three available conversation checkpoints, unlocked at three, six, and nine completed regular quests. Cards show progress out of three and a finished state after the last checkpoint; additional regular quests do not unlock a fourth. Checkpoint intro/results show their sequence number. Checks cover all 18 lessons, threshold boundaries, the cap after extra quests, legacy completion counts, and existing conversation reward/answer behavior.
+
+Dog-only ear refinement: smaller rounded drooping ears replace the long oval ears, with softer fold highlights. All 13 dog outfit variants update; every non-dog avatar SVG is byte-identical to its pre-change rendering. Final dog preview rendered and inspected, with all SVG variants validating.
+
+## Personal streak goals
+
+The home page asks learners to choose a starting streak goal of 7, 10, or 20 consecutive days. Only days with a completed qualifying mini quest grow the streak; visits, partial quests, final tests, and short conversation checkpoints do not count. Reaching the selected goal automatically awards 50 avatar points once and asks for a longer target, initially 50, 60, or 70 days. Later choices stay ahead of the current streak and completed targets. Goals are total consecutive streak lengths, not additional days.
+
+Goal selection, progress, and milestone history save in the existing browser state. Missing a day resets the streak progress but keeps the selected goal. Completed rewards remain earned. The picker appears near the top of the home page and on quest results, with progress bars and completion feedback. No account is required.
+
+Run `node tests/streak-goals.test.cjs` to check all requested targets, exact 50-point rewards, same-day and reload idempotency, completed-quest-only counting, saved goals, missed days, and calendar-day counting across daylight saving changes. Conversation checkpoint regressions also pass. Safari preview was blocked by computer-use permissions; automated checks passed.
+
+The Little overalls outfit now has a wider bib and lower section, a lower hem, and adjusted pocket/button placement to fit the broad shorter animal bodies. The sleeveless undershirt and existing body clipping remain. Cat/dog previews rendered and inspected; all ten animal overall variants update, while every other outfit SVG remains identical.
+
+Removed Red panda from avatar selection and its rendering branches. Saved red-panda avatars switch to the free cat while retaining names, outfits, accessories, points, owned-item history, and learning progress. The removed item cannot be previewed or purchased. Migration/reload checks pass; all remaining avatar SVGs match their previous artwork.
+
+## Required conversation checkpoints
+
+Conversation checkpoints are now required at the existing three/six/nine regular-quest thresholds. Starting another regular quest or review in that lesson redirects to a pending checkpoint. All three checkpoints are required to unlock its final and to reach full lesson completion; final settlement also enforces this requirement. Learners may leave the screen, but returning to the lesson cannot bypass the checkpoint.
+
+All six Chinese replies must be answered. Checkpoint Continue stays disabled while an answer is pending, and the shared advance handler refuses unanswered checkpoint skips. Speaking replies offer Type this reply instead, so unavailable microphone support does not block required conversation progress. Exact Chinese matching is still required. Hints are hidden during the checkpoint quiz; the preparation screen remains available before starting. Regular mini-quest skip-all controls remain unchanged. Checkpoints still do not mark vocabulary or pronunciation mastery. Progress percentages and remaining-test estimates include the required checkpoints.
+
+Run `node tests/required-checkpoints.test.cjs` to verify threshold gates, regular/final bypass prevention, all six required replies, typed fallback, completion/reward gates, and preserved vocabulary mastery. Streak-goal regression tests also pass. Live browser/microphone QA was unavailable.
+
+## Built-in pinyin input for conversation
+
+Conversation typing questions now accept normal-keyboard pinyin and convert it into Chinese before grading. Students can type nihao, ni hao, ni3 hao3, or accented pinyin; v/u: supports ü. Tap a Chinese candidate, press Enter, or use Convert pinyin to commit it. Checking an unambiguous pinyin reply converts and grades it directly; ambiguous homophones require a candidate selection. Undo restores the pinyin before an unedited conversion. Chinese keyboards still work normally.
+
+The converter uses a local dictionary of course vocabulary/phrases plus reliably aligned character syllables. It supports all course reply entries, rather than being a general-purpose Chinese input method, and sends no text to an external conversion service. Wrong Chinese replies still fail; conversion alone does not pass or award mastery. Non-conversation quizzes and finals keep their existing input rules.
+
+Run `node tests/pinyin-input.test.cjs` for course coverage, normalization, candidates, conversion/undo/Enter, ambiguous words, wrong answers, native composition, stale callbacks, incremental text, and conversation-only scope. Required-checkpoint and streak-goal regression tests also pass. Live browser/keyboard QA was unavailable.
