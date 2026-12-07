@@ -1,5 +1,5 @@
 const fs=require('fs'),path=require('path'),vm=require('vm'),assert=require('assert');
-const built=path.resolve(__dirname,'../dist'),appDir=fs.existsSync(built)?built:path.resolve(__dirname,'..');
+const built=path.resolve(__dirname,'../public'),appDir=fs.existsSync(built)?built:path.resolve(__dirname,'..');
 const NativeDate=Date;let clock=new NativeDate(2026,11,6,12).getTime();
 class TestDate extends NativeDate{constructor(...args){super(...(args.length?args:[clock]))}static now(){return clock}}
 function fixture(initial=null){let saved=initial;const elements={};const el=s=>elements[s]??={innerHTML:'',textContent:'',style:{},classList:{toggle(){},add(){}},querySelectorAll(){return []},addEventListener(){},showModal(){},close(){}};const context={assert,Date:TestDate,Math,Promise,Array,setTimeout(){},document:{querySelector:el,querySelectorAll:()=>[],addEventListener(){}},window:{addEventListener(){}},localStorage:{getItem:()=>saved,setItem:(k,v)=>{saved=v}}};vm.createContext(context);for(const file of ['basics.js','checkpoints.js','streak-goals.js','pinyin-input.js','app.js'])vm.runInContext(fs.readFileSync(path.join(appDir,file),'utf8'),context);return {run:code=>vm.runInContext(code,context),saved:()=>saved}}
