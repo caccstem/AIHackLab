@@ -1,25 +1,98 @@
 import vanilla from '../data/trainer.json' with {type:'json'};
+import creative from '../data/creative.json' with {type:'json'};
 import textureMap from '../data/textures.json' with {type:'json'};
 import type {Recipe} from './engine';
 import {SPECIAL,SPECIAL_ITEMS} from './special.ts';
 import {isSpeedrunning} from './preferences.ts';
-type Ingredient={item?:string,tag?:string}|{item?:string,tag?:string}[];
-type RawRecipe={type:string,pattern?:string[],key?:Record<string,Ingredient>,ingredients?:Ingredient[],result?:{item:string,count?:number}};
-const strip=(s:string)=>s.replace('minecraft:','');
-const tags=vanilla.tags as Record<string,string[]>;
-function expand(i:Ingredient):string[]{if(Array.isArray(i))return [...new Set(i.flatMap(expand))];if(i.item)return [strip(i.item)];return (tags[strip(i.tag||'')]||[]).flatMap(v=>v.startsWith('#')?expand({tag:v.slice(1)}):[strip(v)]);}
+
+type Ingredient = string | string[];
+type RawRecipe = {
+ type:string; pattern?:string[]; key?:Record<string,Ingredient>; ingredients?:Ingredient[];
+ result?:{id?:string,count?:number}; target?:Ingredient; dye?:Ingredient; banner?:string;
+ input?:Ingredient; material?:Ingredient; source?:Ingredient; back?:Ingredient;
+ front?:Ingredient; left?:Ingredient; right?:Ingredient; map?:Ingredient;
+};
+const strip=(s:string)=>s.replace(/^minecraft:/,'');
+const tags=vanilla.tags as Record<string,(string|{id:string,required?:boolean})[]>;
+function expand(ingredient:Ingredient):string[]{
+ if(Array.isArray(ingredient))return [...new Set(ingredient.flatMap(expand))];
+ if(!ingredient.startsWith('#'))return [strip(ingredient)];
+ const tag=tags[strip(ingredient.slice(1))];
+ if(!tag)throw Error('Missing crafting ingredient tag '+ingredient);
+ return [...new Set(tag.flatMap(value=>expand(typeof value==='string'?value:value.id)))];
+}
 export type Lang='en'|'no';
 export const languages=vanilla.languages as Record<Lang,Record<string,string>>;
-export function itemName(id:string,lang:Lang):string{const [base,variant]=id.split('#');const name=languages[lang]['item.minecraft.'+base]||languages[lang]['block.minecraft.'+base]||base.replaceAll('_',' ');return name+(variant?' ('+variant.replaceAll('_',' ')+')':'');}
-export const recipes:Recipe[]=Object.entries(vanilla.recipes).map(([id,raw])=>{
- const r=raw as RawRecipe,special=!r.result?id:undefined,example=special?SPECIAL[special as keyof typeof SPECIAL]:null;
- if(special&&!example)throw Error('Missing special recipe support: '+id);
- const shapeless=example?example.shapeless:r.type.endsWith('shapeless');
- const list=(r.ingredients||[]).map(expand);
- const pattern:(string[]|null)[][]=example?JSON.parse(JSON.stringify(example.pattern)):shapeless?Array.from({length:Math.ceil(list.length/3)},(_,i)=>list.slice(i*3,i*3+3)):(r.pattern||[]).map(row=>[...row].map(c=>r.key?.[c]?expand(r.key[c]):null));
- const ingredients:{alternatives:string[],quantity:number}[]=[];for(const a of pattern.flat()){if(!a)continue;const found=ingredients.find(i=>i.alternatives.join()===a.join());if(found)found.quantity++;else ingredients.push({alternatives:a,quantity:1});}
- const output=example?.output||strip(r.result!.item);
- return {id,output,count:example?.count||r.result?.count||1,special,note:example?.note,speedrunning:isSpeedrunning(output),names:{en:itemName(output,'en'),no:itemName(output,'no')},pattern,shapeless,ingredients,difficulty:Math.min(3,Math.max(1,Math.ceil(pattern.flat().filter(Boolean).length/3)))};
+export const version=vanilla.version;
+export function itemName(id:string,lang:Lang):string{
+ const [base,variant]=id.split('#');
+ const name=languages[lang]['item.minecraft.'+base]||languages[lang]['block.minecraft.'+base]||base.replaceAll('_',' ');
+ return name+(variant?' ('+variant.replaceAll('_',' ')+')':'');
+}
+const colors=(ingredient:Ingredient)=>expand(ingredient);
+const recipesById = Object.entries(vanilla.recipes).map(([id,raw]):Recipe=>{
+ const r=raw as RawRecipe;
+ const type=strip(r.type).replace(/^crafting_/,'');
+ let special:Recipe['special'],note:string|undefined,pattern:Recipe['pattern'],shapeless=true;
+ let output=r.result?.id && strip(r.result.id),count=r.result?.count??1;
+ switch(type){
+ case 'shaped':
+  shapeless=false;
+  pattern=r.pattern!.map(row=>[...row].map(c=>c===' '?null:expand(r.key![c])));
+  break;
+ case 'shapeless':{
+  const list=r.ingredients!.map(expand);
+  pattern=Array.from({length:Math.ceil(list.length/3)},(_,i)=>list.slice(i*3,i*3+3));
+  break;
+ }
+ case 'transmute':
+  if(id==='map_cloning'){
+   special=id;
+   output='filled_map#copy';count=2;note='Copy one filled map or explorer map using one or more empty maps.';
+  }
+  pattern=[[id==='map_cloning'?['filled_map#scale0',...expand(r.input!).filter(i=>i!=='filled_map')]:expand(r.input!),expand(r.material!)]];
+  break;
+ case 'dye':
+  special='armor_dye';
+  pattern=[[expand(r.target!),colors(r.dye!)]];
+  note='Use one or more dyes with one item of the requested type.';
+  break;
+ case 'special_bannerduplicate':{
+  const banner=strip(r.banner!);
+  special='banner_duplicate';output=banner+'#patterned';
+  pattern=[[[output],[banner]]];
+  note=SPECIAL.banner_duplicate.note;
+  break;
+ }
+ case 'decorated_pot':
+  shapeless=false;
+  pattern=[[null,expand(r.back!),null],[expand(r.left!),null,expand(r.right!)],[null,expand(r.front!),null]];
+  break;
+ case 'imbue':{
+  shapeless=false;
+  const material=expand(r.material!);
+  pattern=[[material,material,material],[material,expand(r.source!),material],[material,material,material]];
+  break;
+ }
+ default:{
+  const example=SPECIAL[id as keyof typeof SPECIAL];
+  if(!example)throw Error('Missing special recipe support: '+id);
+  special=id;pattern=structuredClone(example.pattern) as Recipe['pattern'];shapeless=example.shapeless;
+  output=example.output;count=example.count;note=example.note;
+ }
+ }
+ if(!output)throw Error('Missing crafting output for '+id);
+ const ingredients:Recipe['ingredients']=[];
+ for(const a of pattern.flat()){
+  if(!a)continue;
+  const found=ingredients.find(i=>i.alternatives.join()===a.join());
+  if(found)found.quantity++;
+  else ingredients.push({alternatives:a,quantity:1});
+ }
+ return {id,output,count,special,note,speedrunning:isSpeedrunning(output),names:{en:itemName(output,'en'),no:itemName(output,'no')},pattern,shapeless,ingredients,difficulty:Math.min(3,Math.max(1,Math.ceil(pattern.flat().filter(Boolean).length/3)))};
 });
-export const itemIds=[...new Set([...SPECIAL_ITEMS,...recipes.flatMap(r=>[r.output,...r.ingredients.flatMap(i=>i.alternatives)])])].sort();
+export const recipes:Recipe[]=recipesById;
+export const itemIds=[...new Set([...SPECIAL_ITEMS,...recipes.flatMap(r=>[r.output,...r.ingredients.flatMap(i=>i.alternatives)])])];
+export const creativeTabs=Object.entries(creative.tabs).filter(([id])=>id!=='search').map(([id,items])=>({id,items:[...new Set(items)]}));
+export const creativeName=(id:string,lang:Lang)=>languages[lang]['itemGroup.'+id]||languages.en['itemGroup.'+id]||id.replaceAll('_',' ');
 export function texture(id:string){const base=id.split('#')[0];const file=(textureMap as Record<string,string>)[base];return file?`${import.meta.env?.BASE_URL||'./'}assets/${file}`:'';}

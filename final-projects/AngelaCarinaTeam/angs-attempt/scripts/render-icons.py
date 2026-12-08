@@ -1,11 +1,10 @@
-"""Render 1.16.1 item models with their GUI transforms and square animation frames.
-Requires Pillow. Reads the hash-verified official client; no substitute texture guesses.
-"""
-import json,zipfile,hashlib,io,math,pathlib
-from PIL import Image,ImageDraw
+"""Render inventory icons from the installed Java 26.3 client using Pillow."""
+import json, zipfile, hashlib, io, math, pathlib, sys
+from PIL import Image, ImageChops
 ROOT=pathlib.Path(__file__).resolve().parents[1]
-raw=(ROOT/'data/client.jar').read_bytes()
-assert hashlib.sha1(raw).hexdigest()==json.loads((ROOT/'data/vanilla.json').read_text())['source']['sha1']
+raw=pathlib.Path(sys.argv[1]).read_bytes()
+meta=json.loads((ROOT/'data/trainer.json').read_text())
+assert hashlib.sha1(raw).hexdigest()==meta['source']['sha1']
 z=zipfile.ZipFile(io.BytesIO(raw));names=set(z.namelist());cache={};frames={};source_info={};N=64
 out=ROOT/'public/assets/icons';out.mkdir(parents=True,exist_ok=True)
 def model(name,chain=()):
@@ -15,10 +14,10 @@ def model(name,chain=()):
  raw=json.loads(z.read('assets/minecraft/models/'+name+'.json'))
  parent=raw.get('parent','')
  result={'textures':{},'display':{},'elements':[]}
- if parent and not parent.startswith('builtin/'):
+ if parent and not parent.removeprefix('minecraft:').startswith('builtin/'):
   result=model(parent,chain+(name,)).copy()
   result['textures']=dict(result.get('textures',{}));result['display']=dict(result.get('display',{}))
- elif parent:result['builtin']=parent
+ elif parent:result['builtin']=parent.removeprefix('minecraft:')
  for k,v in raw.items():
   if k in ['textures','display']:result[k]={**result.get(k,{}),**v}
   elif k!='parent':result[k]=v
@@ -47,14 +46,34 @@ def rotate(p,angles):
   elif axis==1:p=[x*c+v*s,y,-x*s+v*c]
   else:p=[x*c-y*s,x*s+y*c,v]
  return p
-def render(m):
+def tint_rgb(tint):
+ value=tint.get('value', tint.get('default', 0xffffff))
+ if isinstance(value,list):return tuple(round(channel*255) for channel in value[:3])
+ return tuple((value>>shift)&255 for shift in (16,8,0))
+
+def base_model(definition):
+ kind=definition['type'].removeprefix('minecraft:')
+ if kind=='model':return definition['model'], definition.get('tints',[])
+ if kind=='condition':return base_model(definition['on_false'])
+ if kind in ('select','range_dispatch') and 'fallback' in definition:return base_model(definition['fallback'])
+ if kind=='composite':return base_model(definition['models'][0])
+ raise ValueError('Unsupported display definition '+kind)
+
+def render(m,tints=()):
  if m.get('builtin')=='builtin/entity':raise ValueError('Built-in entity model requires Minecraft entity renderer')
  if not m.get('elements'):
   layers=[k for k in m['textures'] if k.startswith('layer')]
   if not layers:raise ValueError('No renderable model geometry or item layers')
   # Tint-indexed item layers require their item-specific colors, not an arbitrary color.
   canvas=Image.new('RGBA',(N,N))
-  for key in sorted(layers):canvas.alpha_composite(texture(m['textures'][key],m).resize((N,N),Image.Resampling.NEAREST))
+  for i,key in enumerate(sorted(layers)):
+   image=texture(m['textures'][key],m).resize((N,N),Image.Resampling.NEAREST)
+   if i<len(tints):
+    color=Image.new('RGB',image.size,tint_rgb(tints[i]))
+    tinted=ImageChops.multiply(image.convert('RGB'),color)
+    tinted.putalpha(image.getchannel('A'))
+    image=tinted
+   canvas.alpha_composite(image)
   return canvas,'generated'
  gui=m.get('display',{}).get('gui',{});angles=gui.get('rotation',[0,0,0]);scale=gui.get('scale',[1,1,1]);translation=gui.get('translation',[0,0,0])
  canvas=Image.new('RGBA',(N,N));pixels=canvas.load();depth=[-1e9]*(N*N)
@@ -69,8 +88,8 @@ def render(m):
    'down':[(x0,y0,z1),(x1,y0,z1),(x1,y0,z0),(x0,y0,z0)]}
   defaults={'north':[16-x1,16-y1,16-x0,16-y0],'south':[x0,16-y1,x1,16-y0],'west':[z0,16-y1,z1,16-y0],'east':[16-z1,16-y1,16-z0,16-y0],'up':[x0,z0,x1,z1],'down':[x0,16-z1,x1,16-z0]}
   for face,info in el['faces'].items():
-   # Item biome tint is not derivable from model texture alone. Explicitly report it.
-   if 'tintindex' in info:raise ValueError('Tinted block model needs a verified item color provider')
+   tint=info.get('tintindex',-1)
+   rgb=tint_rgb(tints[tint]) if 0<=tint<len(tints) else (255,255,255)
    tex=texture(info['texture'],m);pts=[]
    for vertex in verts[face]:
     v=list(vertex)
@@ -95,26 +114,28 @@ def render(m):
       if zz<depth[i]-1e-6:continue
       u=(w0*ta[0]+w1*tb[0]+w2*tc[0])/16;v=(w0*ta[1]+w1*tb[1]+w2*tc[1])/16;rgba=tex.getpixel((min(tex.width-1,max(0,int(u*tex.width))),min(tex.height-1,max(0,int(v*tex.height)))))
       if rgba[3]==0:continue
-      pixels[x,y]=tuple(int(channel*shade) for channel in rgba[:3])+(rgba[3],);depth[i]=zz
+      pixels[x,y]=tuple(int(channel*shade*color/255) for channel,color in zip(rgba[:3],rgb))+(rgba[3],);depth[i]=zz
  if not canvas.getbbox():raise ValueError('Empty projection')
  return canvas,'block-model'
 manifest={};audit={};missing={}
-for path in sorted(names):
- if not path.startswith('assets/minecraft/models/item/') or not path.endswith('.json'):continue
- id=path.split('/')[-1][:-5]
+creative=json.loads((ROOT/'data/creative.json').read_text())
+for id in creative['items']:
+ path='assets/minecraft/items/'+id+'.json'
  try:
-  m=model('item/'+id)
-  # Potion/arrow colors and spawn eggs depend on item tint providers. Do not invent them.
-  if id in ['firework_star','potion','splash_potion','lingering_potion','tipped_arrow','leather_helmet','leather_chestplate','leather_leggings','leather_boots','leather_horse_armor','filled_map'] or id.endswith('_spawn_egg'):
-   raise ValueError('Item-specific tint/provider requires explicit fallback')
-  im,kind=render(m);im.save(out/(id+'.png'));manifest[id]='icons/'+id+'.png';bbox=im.getbbox();audit[id]={'model':'item/'+id,'kind':kind,'size':[N,N],'bounds':bbox}
- except (ValueError,KeyError) as e:missing[id]=str(e)
+  definition=json.loads(z.read(path))['model']
+  try:
+   key,tints=base_model(definition)
+   image,kind=render(model(key),tints)
+  except (ValueError,KeyError,TypeError):
+   sprite='assets/minecraft/textures/item/'+id+'.png'
+   if sprite not in names:raise
+   image=texture('item/'+id,{}).resize((N,N),Image.Resampling.NEAREST)
+   key='item/'+id;kind='sprite'
+  image.save(out/(id+'.png'))
+  manifest[id]='icons/'+id+'.png'
+  audit[id]={'model':key,'kind':kind,'size':[N,N],'bounds':image.getbbox()}
+ except (ValueError,KeyError,TypeError) as error:
+  missing[id]=str(error)
 (ROOT/'data/textures.json').write_text(json.dumps(manifest,sort_keys=True))
-(ROOT/'data/icon-audit.json').write_text(json.dumps({'version':'1.16.1','sha1':hashlib.sha1(raw).hexdigest(),'rendered':audit,'fallbacks':missing,'sourceTextures':source_info},indent=2))
-# Contact sheet for the affected wood families, not a replacement asset.
-ids=[i for i in manifest if any(t in i for t in ['_stem','hyphae','_log','_wood','_planks']) and not any(t in i for t in ['button','plate','slab','stairs'])]
-width=640;sheet=Image.new('RGBA',(width,110*math.ceil(len(ids)/6)),(30,40,32,255));draw=ImageDraw.Draw(sheet)
-for i,id in enumerate(ids):
- x=(i%6)*106;y=(i//6)*110;sheet.alpha_composite(Image.open(out/(id+'.png')),(x+20,y));label=id.replace('stripped_','str. ');draw.text((x+2,y+67),label[:17],fill='white');draw.text((x+2,y+80),label[17:],fill='white')
-sheet.save(ROOT/'data/wood-icon-audit.png')
-print('Rendered',len(manifest),'official inventory models;',len(missing),'explicit fallbacks. Wood audit:',len(ids),'icons.')
+(ROOT/'data/icon-audit.json').write_text(json.dumps({'version':meta['version'],'sha1':meta['source']['sha1'],'rendered':audit,'fallbacks':missing,'sourceTextures':source_info},indent=2))
+print('Rendered',len(manifest),'official inventory models;',len(missing),'fallbacks.')
