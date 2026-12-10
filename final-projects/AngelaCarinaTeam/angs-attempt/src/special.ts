@@ -25,9 +25,9 @@ const damageable=(id:string)=>((creative.items as Record<string,number[]>)[base(
 export function matchSpecial(grid:Cell[],r:Recipe):boolean|null{
  if(!r.special)return null;const ids=grid.filter(Boolean).map(s=>s!.id),count=(id:string)=>ids.filter(v=>v===id).length;
  switch(r.special){
- case 'armor_dye':return ids.filter(v=>r.pattern[0][0]!.includes(base(v))).length===1&&ids.filter(v=>dyes.includes(v)).length>=1&&ids.every(v=>r.pattern[0][0]!.includes(base(v))||dyes.includes(v));
+ case 'armor_dye':return ids.filter(v=>r.pattern[0][0]!.includes(base(v))).length===1&&ids.some(v=>r.pattern[0][1]!.includes(v))&&ids.every(v=>r.pattern[0][0]!.includes(base(v))||r.pattern[0][1]!.includes(v));
  case 'banner_duplicate':{const patterned=ids.filter(v=>v.endsWith('_banner#patterned'));return ids.length===2&&patterned.length===1&&base(patterned[0])===base(r.output)&&ids.includes(base(patterned[0]));}
- case 'book_cloning':return ids.length>=2&&ids.filter(v=>['written_book#original','written_book#copy'].includes(v)).length===1&&ids.filter(v=>v==='writable_book').length===ids.length-1;
+ case 'book_cloning':return ids.length>=2&&ids.filter(v=>['written_book#original','written_book#copy'].includes(v)).length===1&&ids.filter(v=>r.pattern[0][1]!.includes(v)).length===ids.length-1;
  case 'firework_rocket':return count('paper')===1&&count('gunpowder')>=1&&count('gunpowder')<=3&&ids.every(v=>['paper','gunpowder','firework_star','firework_star#faded'].includes(v));
  case 'firework_star':{const shapes=['fire_charge','gold_nugget','feather','skeleton_skull','wither_skeleton_skull','creeper_head','player_head','zombie_head','dragon_head','piglin_head'];return count('gunpowder')===1&&ids.some(v=>dyes.includes(v))&&count('diamond')<=1&&count('glowstone_dust')<=1&&ids.filter(v=>shapes.includes(v)).length<=1&&ids.every(v=>dyes.includes(v)||shapes.includes(v)||['gunpowder','diamond','glowstone_dust'].includes(v));}
  case 'firework_star_fade':return ids.filter(v=>base(v)==='firework_star').length===1&&ids.some(v=>dyes.includes(v))&&ids.every(v=>base(v)==='firework_star'||dyes.includes(v));
@@ -40,9 +40,8 @@ export function matchSpecial(grid:Cell[],r:Recipe):boolean|null{
 }
 export function specialResult(grid:Cell[],r:Recipe):{id:string,n:number}{
  const ids=grid.filter(Boolean).map(s=>s!.id);let id=r.output,n=r.count;
- if(r.special==='armor_dye')id=ids.find(v=>armor.includes(base(v)))!.split('#')[0]+'#dyed';
  if(r.special==='banner_duplicate')id=ids.find(v=>v.endsWith('#patterned'))!;
- if(r.special==='book_cloning')n=ids.filter(v=>v==='writable_book').length;
+ if(r.special==='book_cloning')n=ids.filter(v=>r.pattern[0][1]!.includes(v)).length;
  if(r.special==='map_cloning'){id=base(ids.find(v=>v!=='map')!);n=ids.filter(v=>v==='map').length+1;}
  if(r.special==='map_extending')id='filled_map#scale'+(Number(ids[4].split('#scale')[1])+1);
  if(r.special==='repair_item')id=base(ids[0]);

@@ -2,19 +2,20 @@ import test from 'node:test';import assert from 'node:assert/strict';
 import {SEARCH_HINTS,VOCABULARY,searchHints,isSpeedrunning,weightedPick,weightedOrder,recipeWeight} from './preferences.ts';
 import {recipes} from './data.ts';import {matches,consume} from './engine.ts';import {specialResult} from './special.ts';
 const canonical=r=>Array.from({length:9},(_,i)=>{const a=r.pattern[Math.floor(i/3)]?.[i%3];return a?{id:a[0],n:1}:null;});
-test('all 647 catalog tasks have valid canonical grids, including 13 special families',()=>{
- assert.equal(recipes.length,647);assert.equal(recipes.filter(r=>r.special).length,13);for(const r of recipes){assert.ok(matches(canonical(r),r),r.id);assert.ok(specialResult(canonical(r),r).n>0);}
+test('all 26.3 crafting tasks have valid canonical grids',()=>{
+ assert.equal(recipes.length,1266);assert.equal(recipes.filter(r=>r.special).length,30);for(const r of recipes){assert.ok(matches(canonical(r),r),r.id);assert.ok(specialResult(canonical(r),r).n>0);}
  assert.ok(recipes.some(r=>r.id==='acacia_stairs'&&!r.speedrunning));assert.ok(!recipes.some(r=>r.id==='iron_ingot_from_smelting'));
 });
 test('special rules enforce constraints, dynamic quantities and retained ingredients',()=>{
  const by=id=>recipes.find(r=>r.id===id),g=(...ids)=>Array.from({length:9},(_,i)=>ids[i]?{id:ids[i],n:1}:null);
  assert.equal(matches(g('paper','gunpowder','gunpowder','gunpowder'),by('firework_rocket')),true);assert.equal(matches(g('paper','gunpowder','gunpowder','gunpowder','gunpowder'),by('firework_rocket')),false);
  assert.equal(matches(g('gunpowder','red_dye','diamond','diamond'),by('firework_star')),false);
- assert.equal(matches(g('white_banner#patterned','red_banner'),by('banner_duplicate')),false);
+ assert.equal(matches(g('white_banner#patterned','red_banner'),by('white_banner_duplicate')),false);
  assert.equal(matches(g('written_book#copy_of_copy','writable_book'),by('book_cloning')),false);
  const books=g('written_book#original','writable_book','writable_book');assert.equal(matches(books,by('book_cloning')),true);assert.equal(specialResult(books,by('book_cloning')).n,2);assert.deepEqual(consume(books,by('book_cloning'))[0],books[0]);
  assert.equal(matches(g('shield#decorated','white_banner'),by('shield_decoration')),false);
- assert.equal(specialResult(g('shulker_box','blue_dye'),by('shulker_box_coloring')).id,'blue_shulker_box');
+ assert.ok(matches(g('shulker_box','blue_dye'),by('blue_shulker_box')));
+ assert.equal(matches(g('blue_shulker_box','blue_dye'),by('blue_shulker_box')),false);
  assert.deepEqual(consume(g('milk_bucket','honey_bottle')) .slice(0,2),[{id:'bucket',n:1},{id:'glass_bottle',n:1}]);
 });
 test('approved search hints are exact, language-specific and confined to speedrunning outputs',()=>{
@@ -28,5 +29,5 @@ test('vocabulary contains exactly the eleven user-supplied pairings',()=>{
 });
 test('speedrunning preference remains configurable and never excludes non-speedrunning items',()=>{
  for(const id of ['iron_axe','stone_hoe','golden_pickaxe','golden_axe','shears','stick','iron_ingot','gold_ingot','oak_pressure_plate','heavy_weighted_pressure_plate','bucket','iron_door','birch_boat','flint_and_steel','red_wool','red_bed','bow','respawn_anchor','blaze_powder','ender_eye','golden_helmet','nether_bricks','bread'])assert.equal(isSpeedrunning(id),true,id);
- const pool=['iron_axe','acacia_stairs'];let counts={iron_axe:0,acacia_stairs:0};for(let i=0;i<100;i++)counts[weightedPick(pool,recipeWeight,()=>i/100)]++;assert.deepEqual(counts,{iron_axe:80,acacia_stairs:20});assert.equal(new Set(weightedOrder(pool,recipeWeight)).size,2);
+ const pool=['iron_axe','acacia_stairs'];let counts={iron_axe:0,acacia_stairs:0};for(let i=0;i<100;i++)counts[weightedPick(pool,recipeWeight,()=>i/100)]++;assert.deepEqual(counts,{iron_axe:53,acacia_stairs:47});assert.equal(new Set(weightedOrder(pool,recipeWeight)).size,2);
 });

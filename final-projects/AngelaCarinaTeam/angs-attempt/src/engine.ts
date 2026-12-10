@@ -5,6 +5,7 @@ export type Cell=Stack|null;
 export type Recipe={id:string,output:string,count:number,special?:string,note?:string,speedrunning:boolean,names:Record<'en'|'no',string>,pattern:(string[]|null)[][],shapeless:boolean,difficulty:number,ingredients:{alternatives:string[],quantity:number}[]};
 export const CONFIG={maxHealth:20,maxHunger:20,maxSaturation:20,startingSaturation:5,damage:6,armorReductionPerPoint:.025,heal:2,healThresholdHunger:18,healHunger:0,healSaturation:1};
 export function matches(grid:Cell[],r:Recipe):boolean{
+ grid=grid.map(slot=>slot?.id.includes('#creative_')?{...slot,id:slot.id.split('#')[0]}:slot);
  const special=matchSpecial(grid,r);if(special!==null)return special;
  const occupied=grid.filter((s):s is Stack=>!!s&&s.n>0);
  if(r.shapeless){const needs=r.pattern.flat().filter((x):x is string[]=>!!x);if(needs.length!==occupied.length)return false;

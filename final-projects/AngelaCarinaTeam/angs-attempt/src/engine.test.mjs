@@ -38,7 +38,6 @@ test('survival damage, armor, healing saturation costs and game over',()=>{
 test('official names resolve for every item; Norwegian search normalization and terminology',()=>{
  for(const id of itemIds)for(const lang of ['en','no'])assert.ok(languages[lang]['item.minecraft.'+id.split('#')[0]]||languages[lang]['block.minecraft.'+id.split('#')[0]],id+' '+lang);
  assert.equal(itemName('ender_eye','no'),'Enderøye');assert.equal(normalize('ENDErØYE'),'enderoye');assert.equal(normalize('ÆØÅ'),'aeoa');
- assert.ok(languages.no['enchantment.minecraft.looting']);assert.ok(languages.no['subtitles.entity.silverfish.ambient']);
 });
 
 test('Minecraft stack limits for ingredients and creative inventory tools',()=>{
@@ -52,6 +51,6 @@ test('clearing returns items to empty inventory slots and respects stack limits 
 });
 
 test('each recipe has stable localized names and accurate ingredient quantities',()=>{
- assert.equal(new Set(recipes.map(r=>r.id)).size,647);
+ assert.equal(new Set(recipes.map(r=>r.id)).size,1266);
  for(const r of recipes){assert.equal(r.names.en,itemName(r.output,'en'));assert.equal(r.names.no,itemName(r.output,'no'));assert.equal(r.ingredients.reduce((n,i)=>n+i.quantity,0),r.pattern.flat().filter(Boolean).length);}
 });

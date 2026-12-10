@@ -12,7 +12,7 @@ import net.minecraft.world.item.*;
 import net.minecraft.world.flag.*;
 
 class CreativeInventory {
- public static void main(String[] args) {
+ static HolderLookup.Provider loadTabs() {
   SharedConstants.tryDetectVersion();
   Bootstrap.bootStrap();
   var vanilla = new VanillaPackResourcesBuilder().pushJarResources().exposeNamespace("minecraft")
@@ -26,17 +26,7 @@ class CreativeInventory {
    tags.forEach(tag -> tag.apply());
    BuiltInRegistries.DATA_COMPONENT_INITIALIZERS.build(lookup).forEach(components -> components.apply());
    CreativeModeTabs.tryRebuildTabContents(FeatureFlags.DEFAULT_FLAGS, true, lookup);
-   for (var tab : CreativeModeTabs.tabs()) {
-    var name = BuiltInRegistries.CREATIVE_MODE_TAB.getKey(tab);
-    for (var stack : tab.getDisplayItems()) {
-     var id = BuiltInRegistries.ITEM.getKey(stack.getItem());
-     System.out.println("TAB\t" + name.getPath() + "\t" + id.getPath());
-    }
-   }
-   for (var item : BuiltInRegistries.ITEM) {
-    var stack = item.getDefaultInstance();
-    System.out.println("ITEM\t" + BuiltInRegistries.ITEM.getKey(item).getPath() + "\t" + stack.getMaxStackSize() + "\t" + stack.getMaxDamage());
-   }
+   return lookup;
   }
  }
 }

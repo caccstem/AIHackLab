@@ -1,5 +1,6 @@
 import vanilla from '../data/trainer.json' with {type:'json'};
 import creative from '../data/creative.json' with {type:'json'};
+import stations from '../data/stations.json' with {type:'json'};
 import textureMap from '../data/textures.json' with {type:'json'};
 import type {Recipe} from './engine';
 import {SPECIAL,SPECIAL_ITEMS} from './special.ts';
@@ -24,12 +25,21 @@ function expand(ingredient:Ingredient):string[]{
 export type Lang='en'|'no';
 export const languages=vanilla.languages as Record<Lang,Record<string,string>>;
 export const version=vanilla.version;
+const creativeVariants=(creative as {variants?:Record<string,{key:string,name:string,potion?:string}>}).variants??{};
+const potionVariants=new Map(Object.entries(creativeVariants).flatMap(([id,variant])=>
+ variant.potion?[[id.split('#')[0]+':'+variant.potion,id]]:[],
+));
+function potionIcon(id:string,potion?:string){
+ return potion?potionVariants.get(id+':'+potion)??id:id;
+}
 export function itemName(id:string,lang:Lang):string{
+ const entry=creativeVariants[id];
+ if(entry)return languages[lang][entry.key]||entry.name;
  const [base,variant]=id.split('#');
  const name=languages[lang]['item.minecraft.'+base]||languages[lang]['block.minecraft.'+base]||base.replaceAll('_',' ');
  return name+(variant?' ('+variant.replaceAll('_',' ')+')':'');
 }
-const colors=(ingredient:Ingredient)=>expand(ingredient);
+
 const recipesById = Object.entries(vanilla.recipes).map(([id,raw]):Recipe=>{
  const r=raw as RawRecipe;
  const type=strip(r.type).replace(/^crafting_/,'');
@@ -50,11 +60,11 @@ const recipesById = Object.entries(vanilla.recipes).map(([id,raw]):Recipe=>{
    special=id;
    output='filled_map#copy';count=2;note='Copy one filled map or explorer map using one or more empty maps.';
   }
-  pattern=[[id==='map_cloning'?['filled_map#scale0',...expand(r.input!).filter(i=>i!=='filled_map')]:expand(r.input!),expand(r.material!)]];
+  pattern=[[id==='map_cloning'?['filled_map#scale0',...expand(r.input!).filter(i=>i!=='filled_map')]:expand(r.input!).filter(input=>input!==output),expand(r.material!)]];
   break;
  case 'dye':
-  special='armor_dye';
-  pattern=[[expand(r.target!),colors(r.dye!)]];
+  special='armor_dye';output+='#dyed';
+  pattern=[[expand(r.target!),expand(r.dye!)]];
   note='Use one or more dyes with one item of the requested type.';
   break;
  case 'special_bannerduplicate':{
@@ -64,6 +74,11 @@ const recipesById = Object.entries(vanilla.recipes).map(([id,raw]):Recipe=>{
   note=SPECIAL.banner_duplicate.note;
   break;
  }
+ case 'special_bookcloning':
+  special='book_cloning';output='written_book#copy';
+  pattern=[[['written_book#original','written_book#copy'],expand(r.material!)]];
+  note=SPECIAL.book_cloning.note;
+  break;
  case 'decorated_pot':
   shapeless=false;
   pattern=[[null,expand(r.back!),null],[expand(r.left!),null,expand(r.right!)],[null,expand(r.front!),null]];
@@ -77,7 +92,7 @@ const recipesById = Object.entries(vanilla.recipes).map(([id,raw]):Recipe=>{
  default:{
   const example=SPECIAL[id as keyof typeof SPECIAL];
   if(!example)throw Error('Missing special recipe support: '+id);
-  special=id;pattern=structuredClone(example.pattern) as Recipe['pattern'];shapeless=example.shapeless;
+  special=id;pattern=example.pattern.map(row=>row.map(cell=>cell&&[...cell]));shapeless=example.shapeless;
   output=example.output;count=example.count;note=example.note;
  }
  }
@@ -92,7 +107,64 @@ const recipesById = Object.entries(vanilla.recipes).map(([id,raw]):Recipe=>{
  return {id,output,count,special,note,speedrunning:isSpeedrunning(output),names:{en:itemName(output,'en'),no:itemName(output,'no')},pattern,shapeless,ingredients,difficulty:Math.min(3,Math.max(1,Math.ceil(pattern.flat().filter(Boolean).length/3)))};
 });
 export const recipes:Recipe[]=recipesById;
-export const itemIds=[...new Set([...SPECIAL_ITEMS,...recipes.flatMap(r=>[r.output,...r.ingredients.flatMap(i=>i.alternatives)])])];
+export const itemIds=[...new Set([...Object.values(creative.tabs).flat(),...SPECIAL_ITEMS,...recipes.flatMap(r=>r.ingredients.flatMap(i=>i.alternatives))])];
 export const creativeTabs=Object.entries(creative.tabs).filter(([id])=>id!=='search').map(([id,items])=>({id,items:[...new Set(items)]}));
-export const creativeName=(id:string,lang:Lang)=>languages[lang]['itemGroup.'+id]||languages.en['itemGroup.'+id]||id.replaceAll('_',' ');
-export function texture(id:string){const base=id.split('#')[0];const file=(textureMap as Record<string,string>)[base];return file?`${import.meta.env?.BASE_URL||'./'}assets/${file}`:'';}
+const stationNames: Record<string,string> = {
+ stonecutting:'Stonecutter', smelting:'Furnace', blasting:'Blast Furnace', smoking:'Smoker',
+ campfire_cooking:'Campfire', smithing_trim:'Smithing Table', smithing_transform:'Smithing Table', brewing:'Brewing Stand',
+};
+type StationIngredient = Ingredient | {item:string,potion_contents?:{potions:string}};
+type StationRecipe = {
+ type:string; result?:{id:string,count?:number};
+ output?:{id:string,components:{'minecraft:potion_contents'?:{potion:string}}};
+ ingredient?:Ingredient; template?:Ingredient; base?:Ingredient; addition?:Ingredient;
+ input?:StationIngredient; reagent?:StationIngredient;
+};
+export const stationRecipes = Object.entries(stations).map(([id,raw])=>{
+ const r=raw as StationRecipe;
+ const result=r.result??r.output;
+ const potionId=r.output?.components['minecraft:potion_contents']?.potion;
+ const potion=potionId&&strip(potionId);
+ const output=result ? strip(result.id) : expand(r.template!)[0];
+ const inputs=[r.ingredient,r.template,r.base,r.addition,r.input,r.reagent].filter(i=>i!==undefined);
+ return {
+  id, output, resultIcon:potionIcon(output,potion), count:r.result?.count??1,
+  station:stationNames[strip(r.type)], potion,
+  trim:!result, inputs:inputs.map(i=>typeof i==='object'&&!Array.isArray(i)
+   ? {items:expand(i.item),potion:i.potion_contents&&strip(i.potion_contents.potions)}
+   : {items:expand(i),potion:undefined}),
+ };
+});
+const catalogKey=(id:string)=>id.includes('#creative_')?id:id.split('#')[0];
+export function orderedSections<T>(items:T[], itemId:(item:T)=>string) {
+ const byItem = new Map<string,T[]>();
+ for (const item of items) {
+  const id = catalogKey(itemId(item));
+  const group = byItem.get(id);
+  if (group) group.push(item);
+  else byItem.set(id,[item]);
+ }
+ const listed = new Set<string>();
+ const sections = creativeTabs.map(tab=>{
+  const emitted=new Set<string>();
+  const entries=tab.items.flatMap(id=>[id.split('#')[0],id].flatMap(key=>{
+   if(emitted.has(key))return [];
+   emitted.add(key);
+   listed.add(key);
+   return byItem.get(key)??[];
+  }));
+  return {id:tab.id,items:entries};
+ }).filter(tab=>tab.items.length);
+ const remaining = items.filter(item=>!listed.has(catalogKey(itemId(item))));
+ if (remaining.length) sections.push({id:'unlisted',items:remaining});
+ return sections;
+}
+const tabKeys:Record<string,string>={
+ building_blocks:'buildingBlocks',colored_blocks:'coloredBlocks',natural_blocks:'natural',functional_blocks:'functional',
+ redstone_blocks:'redstone',tools_and_utilities:'tools',food_and_drinks:'foodAndDrink',spawn_eggs:'spawnEggs',op_blocks:'op',
+};
+export const creativeName=(id:string,lang:Lang)=>id==='unlisted'?'Items outside creative tabs'
+ : languages[lang]['itemGroup.'+(tabKeys[id]??id)]||languages.en['itemGroup.'+(tabKeys[id]??id)]||id.replaceAll('_',' ');
+const creativeItems=new Set(creativeTabs.flatMap(tab=>tab.items));
+export const browseSections=[...creativeTabs,{id:'unlisted',items:itemIds.filter(id=>!creativeItems.has(id))}];
+export function texture(id:string){const base=id.split('#')[0];const manifests=textureMap as Record<string,string>;const file=manifests[id]??manifests[base];return file?`${import.meta.env?.BASE_URL||'./'}assets/${file}`:'';}
