@@ -1,6 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {SEARCH_HINTS,VOCABULARY,searchHints,isSpeedrunning,weightedPick,weightedOrder,recipeWeight} from './preferences.ts';
-import {recipes} from './data.ts';import {matches,consume} from './engine.ts';import {specialResult} from './special.ts';
+import {recipes,questionRecipes} from './data.ts';import {matches,consume} from './engine.ts';import {specialResult} from './special.ts';
 const canonical=r=>Array.from({length:9},(_,i)=>{const a=r.pattern[Math.floor(i/3)]?.[i%3];return a?{id:a[0],n:1}:null;});
 test('all 26.3 crafting tasks have valid canonical grids',()=>{
  assert.equal(recipes.length,1266);assert.equal(recipes.filter(r=>r.special).length,30);for(const r of recipes){assert.ok(matches(canonical(r),r),r.id);assert.ok(specialResult(canonical(r),r).n>0);}
@@ -30,4 +30,15 @@ test('vocabulary contains exactly the eleven user-supplied pairings',()=>{
 test('speedrunning preference remains configurable and never excludes non-speedrunning items',()=>{
  for(const id of ['iron_axe','stone_hoe','golden_pickaxe','golden_axe','shears','stick','iron_ingot','gold_ingot','oak_pressure_plate','heavy_weighted_pressure_plate','bucket','iron_door','birch_boat','flint_and_steel','red_wool','red_bed','bow','respawn_anchor','blaze_powder','ender_eye','golden_helmet','nether_bricks','bread'])assert.equal(isSpeedrunning(id),true,id);
  const pool=['iron_axe','acacia_stairs'];let counts={iron_axe:0,acacia_stairs:0};for(let i=0;i<100;i++)counts[weightedPick(pool,recipeWeight,()=>i/100)]++;assert.deepEqual(counts,{iron_axe:53,acacia_stairs:47});assert.equal(new Set(weightedOrder(pool,recipeWeight)).size,2);
+});
+
+test('questions favor white variants and skip recoloring while the Recipe Book keeps those entries',()=>{
+ const questions=new Set(questionRecipes.map(r=>r.id));
+ for(const id of ['light_gray_wool_slab','gray_bed','dye_light_gray_wool_slab','dye_white_bed','white_bundle','white_candle','white_stained_glass','white_terracotta','leather_boots_dyed','firework_star_fade']){
+  assert.ok(recipes.some(r=>r.id===id),id);
+  assert.ok(!questions.has(id),id);
+ }
+ for(const id of ['gray_dye','white_bed','white_wool_from_string','white_carpet','white_banner','white_wool_slab','white_concrete_powder','dark_prismarine','firework_star']){
+  assert.ok(questions.has(id),id);
+ }
 });

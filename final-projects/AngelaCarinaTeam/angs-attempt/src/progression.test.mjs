@@ -32,6 +32,7 @@ test('missed recipes carry stronger weight while correct-only recipes can still 
  const reviewMiss=resolve(saved,ids[10],'review',false);
  assert.equal(reviewMiss.progress[ids[10]].missedInLearnGame,false);
  assert.equal(reviewMiss.progress[ids[10]].totalMistakes,1);
+ assert.equal(reviewSession(reviewMiss,ids,()=>.85)[0],ids[10]);
  const correctOnly=ids.reduce((s,id)=>resolve(s,id,'learn',true),emptySaved());
  assert.equal(reviewSession(correctOnly,ids).length,10);
  const manyCorrect=Array.from({length:300},(_,i)=>'extra_'+i)
@@ -39,41 +40,41 @@ test('missed recipes carry stronger weight while correct-only recipes can still 
  assert.ok(manyCorrect.progress[reviewSession(manyCorrect,Object.keys(manyCorrect.progress),()=>.8)[0]].missedInLearnGame);
 });
 
-test('first mistakes raise the requirement and reset successes in all modes',()=>{
- let saved=resolve(emptySaved(),'axe','learn',true);
+test('later mistakes raise the requirement and preserve successes in all modes',()=>{
+ let saved=resolve(emptySaved(),'axe','learn',false);
  assert.equal(saved.progress.axe.requiredReviews,3);
- assert.equal(saved.progress.axe.streak,0);
+ assert.equal(saved.progress.axe.successfulReviews,0);
  saved=resolve(saved,'axe','learn',false);
  assert.equal(saved.progress.axe.requiredReviews,5);
  saved=resolve(resolve(saved,'axe','review',true),'axe','review',true);
- assert.equal(saved.progress.axe.streak,2);
+ assert.equal(saved.progress.axe.successfulReviews,2);
  saved=resolve(saved,'axe','game',false);
  assert.equal(saved.progress.axe.requiredReviews,7);
- assert.equal(saved.progress.axe.streak,0);
+ assert.equal(saved.progress.axe.successfulReviews,2);
  saved=resolve(saved,'axe','review',false);
  assert.equal(saved.progress.axe.requiredReviews,9);
- assert.equal(saved.progress.axe.totalMistakes,3);
+ assert.equal(saved.progress.axe.totalMistakes,4);
 });
 
-test('mastery needs consecutive appearances and reactivates at three after a new mistake',()=>{
+test('mastery counts accumulated correct reviews and reactivates at three after a new mistake',()=>{
  let saved=resolve(emptySaved(),'axe','learn',true);
  for(let i=1;i<=3;i++){
   saved=resolve(saved,'axe','review',true);
   saved=resolve(saved,'axe','game',true);
-  assert.equal(saved.progress.axe.streak,i);
+  assert.equal(saved.progress.axe.successfulReviews,i);
   assert.equal(saved.progress.axe.mastered,i===3);
  }
  assert.deepEqual(reviewEligible(saved,['axe']),[]);
  saved=resolve(saved,'axe','game',false);
  assert.equal(saved.progress.axe.requiredReviews,3);
- assert.equal(saved.progress.axe.streak,0);
+ assert.equal(saved.progress.axe.successfulReviews,0);
  assert.equal(saved.progress.axe.mastered,false);
  assert.deepEqual(reviewEligible(saved,['axe']),['axe']);
  saved=resolve(saved,'axe','learn',false);
  assert.equal(saved.progress.axe.requiredReviews,5);
 });
 
-test('migration keeps explicit history and mastery without promoting historical review totals to streaks',()=>{
+test('migration keeps explicit history and mastery without inventing earned reviews',()=>{
  const old={version:3,language:'no',difficulty:'hard',completedQuestions:25,reviewUnlocked:true,testResults:[],
   progress:{ axe:{attempts:8,totalMistakes:2,cycleMistakes:2,completedReviews:'3',sourceMode:'practice',lastMistakeAt:'2026-11-07T12:00:00.000Z'},
    bowl:{attempts:5,totalMistakes:1,mastered:true,completedReviews:'2'} }};
@@ -81,9 +82,9 @@ test('migration keeps explicit history and mastery without promoting historical 
  assert.equal(saved.progress.axe.sourceMode,'learn');
  assert.equal(saved.progress.axe.totalMistakes,2);
  assert.equal(saved.progress.axe.requiredReviews,7);
- assert.equal(saved.progress.axe.streak,0);
+ assert.equal(saved.progress.axe.successfulReviews,0);
  assert.equal(saved.progress.bowl.mastered,true);
- assert.equal(saved.progress.bowl.streak,0);
+ assert.equal(saved.progress.bowl.successfulReviews,0);
  assert.equal(saved.language,'no');
  assert.equal(saved.difficulty,'hard');
  assert.equal(saved.completedQuestions,25);
@@ -101,7 +102,18 @@ test('migration preserves ambiguous history without using Review-only records as
  }};
  const saved=parseSaved(JSON.stringify(legacy));
  assert.equal(saved.progress.axe.totalMistakes,1);
- assert.equal(saved.progress.axe.streak,1);
+ assert.equal(saved.progress.axe.successfulReviews,1);
  assert.deepEqual(reviewEligible(saved,['axe','stick']),['stick']);
  assert.deepEqual(reviewEligible(resolve(saved,'axe','game',true),['axe','stick']),['axe','stick']);
+});
+
+test('the legacy first-miss penalty is removed when the attempt history identifies it',()=>{
+ const old={version:5,progress:{stone_pickaxe:{attempts:1,totalMistakes:1,requiredReviews:5,streak:0,encountered:true}}};
+ const saved=parseSaved(JSON.stringify(old));
+ assert.equal(saved.progress.stone_pickaxe.requiredReviews,3);
+ assert.equal(saved.progress.stone_pickaxe.successfulReviews,0);
+ const reviewed=resolve(saved,'stone_pickaxe','review',true);
+ const missed=resolve(reviewed,'stone_pickaxe','game',false);
+ assert.equal(missed.progress.stone_pickaxe.successfulReviews,1);
+ assert.equal(missed.progress.stone_pickaxe.requiredReviews,5);
 });

@@ -3,7 +3,7 @@ import creative from '../data/creative.json' with {type:'json'};
 import stations from '../data/stations.json' with {type:'json'};
 import textureMap from '../data/textures.json' with {type:'json'};
 import type {Recipe} from './engine';
-import {SPECIAL,SPECIAL_ITEMS} from './special.ts';
+import {COLORS,SPECIAL,SPECIAL_ITEMS} from './special.ts';
 import {isSpeedrunning} from './preferences.ts';
 
 type Ingredient = string | string[];
@@ -107,6 +107,25 @@ const recipesById = Object.entries(vanilla.recipes).map(([id,raw]):Recipe=>{
  return {id,output,count,special,note,speedrunning:isSpeedrunning(output),names:{en:itemName(output,'en'),no:itemName(output,'no')},pattern,shapeless,ingredients,difficulty:Math.min(3,Math.max(1,Math.ceil(pattern.flat().filter(Boolean).length/3)))};
 });
 export const recipes:Recipe[]=recipesById;
+const colorPrefix=new RegExp('^('+COLORS.join('|')+')_');
+const whiteOutputs=new Set(recipes.filter(r=>r.output.startsWith('white_')).map(r=>r.output));
+const dyeItems=new Set(COLORS.map(color=>color+'_dye'));
+
+function colorFamily(id:string){
+ return id.split('#')[0].replace(colorPrefix,'').replace(/^stained_glass/,'glass');
+}
+
+// Normalize the question pool only. Exact-color recipes stay available in the Recipe Book.
+export const questionRecipes=recipes.filter(recipe=>{
+ const {output,ingredients}=recipe;
+ if(dyeItems.has(output))return true;
+ if(!output.startsWith('white_')&&colorPrefix.test(output)&&
+    whiteOutputs.has(output.replace(colorPrefix,'white_')))return false;
+ if(recipe.special==='armor_dye')return false;
+ const usesDye=ingredients.some(i=>i.alternatives.every(id=>dyeItems.has(id)));
+ const usesBase=ingredients.some(i=>i.alternatives.some(id=>colorFamily(id)===colorFamily(output)));
+ return !(usesDye&&usesBase);
+});
 export const itemIds=[...new Set([...Object.values(creative.tabs).flat(),...SPECIAL_ITEMS,...recipes.flatMap(r=>r.ingredients.flatMap(i=>i.alternatives))])];
 export const creativeTabs=Object.entries(creative.tabs).filter(([id])=>id!=='search').map(([id,items])=>({id,items:[...new Set(items)]}));
 const stationNames: Record<string,string> = {

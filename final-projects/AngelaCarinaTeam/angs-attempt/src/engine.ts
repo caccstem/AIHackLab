@@ -21,6 +21,17 @@ export function consume(grid:Cell[],r?:Recipe):Cell[]{return grid.map(s=>{if(!s)
 export function stackLimit(id:string):number{
  return (creative.items as Record<string,number[]>)[id.split('#')[0]]?.[0]??64;
 }
+export function collectMatching(cells:Cell[],held:Stack){
+ let count=held.n;
+ const limit=stackLimit(held.id);
+ const remaining=cells.map(cell=>{
+  if(!cell||cell.id!==held.id||count>=limit)return cell;
+  const pickedUp=Math.min(cell.n,limit-count);
+  count+=pickedUp;
+  return pickedUp===cell.n?null:{...cell,n:cell.n-pickedUp};
+ });
+ return {cells:remaining,held:{...held,n:count}};
+}
 export function transfer(cells:Cell[],index:number,held:Cell,one=false):{cells:Cell[],held:Cell}{
  const out=cells.map(s=>s?{...s}:null),s=out[index];let hand=held?{...held}:null;
  if(!hand){if(s){let n=one?Math.ceil(s.n/2):s.n;hand={id:s.id,n};s.n-=n;if(!s.n)out[index]=null;}}

@@ -5,7 +5,7 @@ import jsdom from 'jsdom';
 const {JSDOM,requestInterceptor}=jsdom;
 import {createServer} from 'vite';
 import {createServer as httpServer} from 'node:http';
-import {recipes} from '../src/data.ts';
+import {questionRecipes as recipes} from '../src/data.ts';
 import {recipeWeight} from '../src/preferences.ts';
 const index=recipes.findIndex(r=>r.id==='crafting_table');
 const random=(recipes.slice(0,index).reduce((n,r)=>n+recipeWeight(r.output),0)+.5)/recipes.reduce((n,r)=>n+recipeWeight(r.output),0);
@@ -31,13 +31,18 @@ try{
     await access(fileURLToPath(img.src));
   }
   const slot=(zone,i)=>doc.querySelector(`[data-zone="${zone}"][data-index="${i}"]`);
-  async function enter(el,shift=false){
+  async function enter(el){
     const before=el.getAttribute('aria-label');
-    el.dispatchEvent(new dom.window.KeyboardEvent('keydown',{key:'Enter',shiftKey:shift,bubbles:true}));
+    el.dispatchEvent(new dom.window.KeyboardEvent('keydown',{key:'Enter',bubbles:true}));
     await waitFor(()=>el.getAttribute('aria-label')!==before);
   }
   await enter(slot('inventory',0));
-  for(const i of [0,1,3,4])await enter(slot('grid',i),true);
+  for(const i of [0,1,3,4]){
+    const el=slot('grid',i);
+    for(const type of ['pointerdown','pointerup'])
+      el.dispatchEvent(new dom.window.MouseEvent(type,{button:2,bubbles:true,cancelable:true}));
+    await waitFor(()=>el.classList.contains('filled'));
+  }
   assert.equal(doc.querySelector('.output'),null);
   [...doc.querySelectorAll('button')].find(b=>b.textContent.includes('Check Recipe')).click();
   await waitFor(()=>doc.querySelector('[role="status"]').textContent.includes('Correct'));
