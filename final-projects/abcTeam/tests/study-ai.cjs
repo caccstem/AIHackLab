@@ -96,15 +96,14 @@ test('configured Ollama uses structured chat and extracts text uploads locally',
 
 for(const backend of ['gpu','cpu'])test('browser AI sets up the '+backend+' model and sends study material only to the worker',async()=>{
  const elements=new Map(),calls=[],workerCalls=[];
- let hang=false,malformed=false,jobStarted,expire,terminated=false,progressMessage,activeTab='',saved=0,output='cards',sourceText='Class material about cells. Living things are made of cells.';
+ let hang=false,malformed=false,cutoff=false,jobStarted,expire,terminated=false,progressMessage,activeTab='',saved=0,output='cards',sourceText='Class material about cells. Living things are made of cells.';
  const node=()=>({textContent:'',hidden:false,children:[],prepend(...items){this.children.unshift(...items)},append(...items){this.children.push(...items)},
-  replaceChildren(...items){this.children=items},scrollIntoView(){},removeAttribute(){},setAttribute(){},focus(){},select(){},setCustomValidity(){}});
+  replaceChildren(...items){this.children=items},scrollIntoView(){},removeAttribute(){},setAttribute(){},focus(){},select(){},setCustomValidity(){},addEventListener(){},classList:{toggle(){}}});
  const panel={dataset:{},querySelectorAll(){return []},querySelector(selector){
   if(!elements.has(selector))elements.set(selector,node());
   return elements.get(selector);
  }};
- const shelf=node(),state={cards:[]};
- shelf.querySelector=()=>null;
+ const state={cards:[],notebooks:[]};
  const provider=panel.querySelector('#ai-provider');
  provider.value='local';
  provider.options=[{},{}];
@@ -144,10 +143,31 @@ for(const backend of ['gpu','cpu'])test('browser AI sets up the '+backend+' mode
    }}}};
   }
  };
- vm.runInNewContext(browserSource,{
-  document:{getElementById:id=>id==='study-ai'?panel:shelf,addEventListener(){},createElement:node,createTextNode:text=>({textContent:text})},
+ const materialNodes=new Map();
+ const get=id=>{
+  if(id==='study-ai')return panel;
+  if(!materialNodes.has(id))materialNodes.set(id,node());
+  return materialNodes.get(id);
+ };
+ const editor=node(),editorFields={kind:{value:'cards'},title:node(),content:node()};
+ editor.elements=editorFields;editor.reset=()=>{};
+ const shelf=get('generated-study');
+ shelf.querySelector=()=>editor;
+ shelf.after=()=>{};
+ const shareForm=node();
+ shareForm.elements={friend:node()};shareForm.querySelector=()=>node();
+ const createElement=tag=>{
+  const result=node();
+  if(tag==='dialog'){result.querySelector=()=>shareForm;result.addEventListener=()=>{}}
+  return result;
+ };
+ let deckId='',message='';
+ browser.prepareStudyNotebook=(name,text)=>({name,text});
+ browser.addStudyNotebook=notebook=>state.notebooks.push(notebook);
+ const context=vm.createContext({
+  document:{getElementById:get,addEventListener(){},createElement,createTextNode:text=>({textContent:text})},
   state,crypto:webcrypto,TextEncoder,save(){saved++},renderCard(){},go(tab){activeTab=tab},
-  window:browser,navigator:{onLine:true,gpu:{requestAdapter:async()=>backend==='gpu'?{}:null}},
+  window:browser,toast(text){message=text},selectPracticeDeck(id){deckId=id},navigator:{onLine:true,gpu:{requestAdapter:async()=>backend==='gpu'?{}:null}},
   AbortController,DOMException,setInterval(){return 1},clearInterval(){},setTimeout(fn){expire=fn;return 1},clearTimeout(){expire=null},
   Worker:class{
    constructor(url){assert(url.includes(backend==='cpu'?'cpu-worker.js':'study-ai-worker.js'))}
@@ -161,8 +181,21 @@ for(const backend of ['gpu','cpu'])test('browser AI sets up the '+backend+' mode
       progressMessage=(data)=>this.onmessage({data:{id,...data}});
       jobStarted?.();return;
      }
-     const value=malformed?'I could not prepare your draft.':'## Flashcards\n1. **Question:** A cell is a ____ of life.\n**Answer:** basic unit\n2. Question: Which can reproduce?\nAnswer: Living organisms\nChoices: Rocks | Clouds'+
+     const prompt=messages[0].content;
+     const guide=prompt.includes('## Concept explanations')?'## Concept explanations\nCells carry out the basic functions of life.\n\n### Worked example\nA bacterium performs life functions.\n## Vocabulary\nCell | The basic unit of life':
+      prompt.includes('## Answer key')?(cutoff?'## Memory tips\nDraw a cell.\n## Practice problems\n1. What is a cell?\n2. Is a bacterium alive?\n## Answer key\n1. A basic unit of':
+       '## Memory tips\nDraw a cell.\n## Practice problems\n1. What is a cell?\n## Answer key\n1. A cell is the basic unit of life.\nIt performs life functions.'):'';
+     const notes=prompt.includes('## Technical details')?'## Technical details\nCells are the basic structural units of organisms.':
+      prompt.includes('## Clarifications and exceptions')?'## Clarifications and exceptions\nA membrane is distinct from a cell wall.':'';
+     const value=malformed?'I could not prepare your draft.':guide||notes||'## Flashcards\n1. **Question:** A cell is a ____ of life.\n**Answer:** basic unit\n2. Question: Which can reproduce?\nAnswer: Living organisms\nChoices: Rocks | Clouds'+
       '\n## Practice problems\nProblem: Apply this fact about cells.\nAnswer: The cell is a basic unit of life.\nSolution: Use the definition from the source.';
+     if(!malformed&&prompt.includes('## Concept explanations')){
+      this.onmessage({data:{id,tokens:42,partial:'## Concept explanations\n### Cells\nCells perform life functions.\n### Example\nAn unfinished'}});
+      const preview=panel.querySelector('#ai-results');
+      assert.match(JSON.stringify(preview),/Cells perform life functions/);
+      assert.doesNotMatch(JSON.stringify(preview),/An unfinished/);
+     }
+     if(cutoff&&prompt.includes('## Answer key'))this.onmessage({data:{id,tokens:280,partial:value}});
      this.onmessage({data:{id,value}});
     }
    }
@@ -180,6 +213,12 @@ for(const backend of ['gpu','cpu'])test('browser AI sets up the '+backend+' mode
    },plan:{schema:{type:'object'},instructions:'Build a plan.'}}})};
   }
  });
+ const growth=fs.readFileSync('public/study-assets/growth.js','utf8');
+ get('topic-search').value='';
+ Object.assign(context,{$:selector=>get(selector.slice(1)),LESSONS:[{title:'Starter Biology',subject:'Science'}]});
+ vm.runInContext(growth.slice(growth.indexOf('function listTopics()'),growth.indexOf('function openLesson')),context);
+ vm.runInContext(fs.readFileSync('public/study-assets/study-materials.js','utf8'),context);
+ vm.runInContext(browserSource,context);
  const event={preventDefault(){},currentTarget:materials};
  await materials.onsubmit(event);
  assert.match(status.textContent,/Download model first/);
@@ -188,24 +227,19 @@ for(const backend of ['gpu','cpu'])test('browser AI sets up the '+backend+' mode
  await materials.onsubmit(event);
  assert.deepEqual(calls,['download','GET']);
  assert.match(workerCalls[0].messages[1].content,/Class material about cells/);
- assert.equal(activeTab,'generated-study');
- assert.equal(status.textContent,'Saved in Study.');
+ assert.equal(activeTab,'cards');
+ assert.equal(status.textContent,'Saved in Flashcards.');
  assert.equal(saved,1);
- const renameForm=shelf.children.find(item=>item.id==='rename-study-set');
- const titleInput=renameForm.children[0].children[0];
- titleInput.value='  Cells and membranes  ';
- renameForm.onsubmit({preventDefault(){}});
- assert.equal(state.generatedStudy[0].title,'Cells and membranes');
- assert(state.cards.every(card=>card.sourceTitle==='Cells and membranes'));
- assert.equal(saved,2);
- assert.equal(state.generatedStudy[0].problems.length,0);
+ assert(state.cards.every(card=>card.sourceDeck===deckId&&card.materialKind==='cards'));
  assert(state.cards.some(card=>card.format==='multiple-choice'));
  if(backend==='cpu')assert(state.cards.some(card=>card.format==='fill-in-the-blank'));
  assert.match(workerCalls[0].messages[0].content,/flashcards/);
  output='problems';
  await materials.onsubmit(event);
- assert.equal(state.generatedStudy.at(-1).problems.length,1);
- assert.match(JSON.stringify(shelf),/Show answer and solution/);
+ const problems=state.cards.filter(card=>card.sourceDeck===deckId);
+ assert.equal(problems.length,1);
+ assert.equal(problems[0].oneWay,true);
+ assert.match(problems[0].solution,/definition from the source/);
  assert.match(workerCalls[1].messages[0].content,/practice problems/);
  if(backend==='cpu'){
   await plan.onsubmit({preventDefault(){},currentTarget:plan});
@@ -227,25 +261,109 @@ for(const backend of ['gpu','cpu'])test('browser AI sets up the '+backend+' mode
   assert.notEqual(expire,initialTimeout);
   expire();
   await running;
-  assert.match(JSON.stringify(shelf),/material recovered so far/);
+  assert.match(message,/material recovered so far/);
   assert.match(state.cards.at(-1).answer,/basic unit of life/);
   assert.equal(terminated,true);
-  hang=false;malformed=true;
-  for(output of ['cards','guide','notes','problems'])await materials.onsubmit(event);
-  const [recoveredCards,recoveredGuide,recoveredNotes,recoveredProblems]=state.generatedStudy.slice(-4);
-  assert.equal(status.textContent,'Saved in Study.');
-  assert.match(recoveredNotes.remarks,/Built from the source text/);
-  assert.match(recoveredNotes.notes,/Living things are made of cells/);
-  assert.match(recoveredGuide.guide,/Quick review/);
-  assert(recoveredProblems.problems.length>0);
-  assert(state.cards.some(card=>card.sourceDeck===recoveredCards.id&&card.format==='fill-in-the-blank'));
+  hang=false;output='guide';
+  const callsBeforeGuide=workerCalls.length;
+  await materials.onsubmit(event);
+  assert.equal(workerCalls.length-callsBeforeGuide,2);
+  assert.match(state.topicGuides.at(-1).content,/Concept explanations[\s\S]*Worked example[\s\S]*Practice problems[\s\S]*Answer key/);
+  assert.notEqual(activeTab,'learn');
+  panel.querySelector('#ai-results').children.find(child=>child.textContent==='Open saved guide').onclick();
+  assert.equal(activeTab,'learn');
+  assert.equal(get('lesson').children[0].textContent,'Study guide');
+  const topicNames=()=>get('topic-list').children.map(item=>item.children[0]?.textContent);
+  assert.deepEqual(topicNames(),['Study guide','Starter Biology']);
+  get('topic-search').value='guide';
+  browser.refreshStudyTopics();
+  assert.deepEqual(topicNames(),['Study guide']);
+
+  const savedGuides=state.topicGuides.length,firstCutoffCall=workerCalls.length;
+  cutoff=true;
+  await materials.onsubmit(event);
+  assert.equal(state.topicGuides.length,savedGuides+1);
+  assert.match(status.textContent,/Saved in Topic guides/);
+  assert.equal(workerCalls.length-firstCutoffCall,2);
+  assert.match(state.topicGuides.at(-1).remarks,/Some sections or answers may be missing/);
+  assert.doesNotMatch(state.topicGuides.at(-1).content,/A basic unit of$/);
+  assert.match(state.topicGuides.at(-1).content,/## Practice problems[\s\S]*Is a bacterium alive\?/);
+  cutoff=false;
+  output='notes';
+  const callsBeforeNotes=workerCalls.length;
+  await materials.onsubmit(event);
+  assert.equal(workerCalls.length-callsBeforeNotes,2);
+  assert.match(state.notebooks.at(-1).text,/Technical details[\s\S]*Clarifications and exceptions/);
+  assert.equal(activeTab,'notes');
+  malformed=true;
+  output='guide';
+  await materials.onsubmit(event);
+  assert.match(state.topicGuides.at(-1).remarks,/Saved a review from your source text/);
+  assert.match(state.topicGuides.at(-1).content,/Living things are made of cells/);
+  assert.match(state.topicGuides.at(-1).content,/## Practice problems[\s\S]*## Answer key/);
+  for(output of ['cards','notes','problems'])await materials.onsubmit(event);
+  assert.equal(status.textContent,'Saved in Flashcards.');
+  assert.match(state.notebooks.at(-1).text,/Living things are made of cells/);
+  assert(state.cards.some(card=>card.sourceDeck===deckId&&card.materialKind==='problems'));
   sourceText='Osmosis: movement of water across a membrane.\nExample: Osmosis moves water into a plant cell.\nDiffusion — movement from high to low concentration.\nExample: Diffusion spreads perfume through the room.\nHomeostasis: regulation of internal conditions.\nExample: Sweating helps the body maintain homeostasis.';
   output='cards';await materials.onsubmit(event);
-  const vocabulary=state.cards.filter(card=>card.sourceDeck===state.generatedStudy.at(-1).id&&card.term);
+  const vocabulary=state.cards.filter(card=>card.sourceDeck===deckId&&card.term);
   assert.equal(vocabulary.length,6);
   const osmosis=vocabulary.find(card=>card.term==='Osmosis'&&card.format==='fill-in-the-blank');
   assert.equal(osmosis.question,'____ moves water into a plant cell.');
   assert.equal(osmosis.reverseAnswer,'Osmosis moves water into a plant cell.');
   assert.equal(vocabulary.find(card=>card.term==='Osmosis'&&card.format==='recall').reverseAnswer,'Osmosis');
  }
+ browser.studyMaterials.saveGenerated({title:'Spine health',guide:[
+  '## Key concepts','### Screening','A screening exam checks spinal symmetry.',
+  'Scoliosis: A lateral curve of the spine.',
+  '## Vocabulary','| Term | Definition | Wrong choice | Wrong choice |','| --- | --- | --- | --- |',
+  'Definition: Unlabeled example',
+  '| Scoliosis | A lateral curve of the spine. | A fracture | A sprain |',
+  'scoliosis | A duplicate definition | Another condition',
+  '### Vertebra','Definition: An individual bone of the spine.',
+  '## Memory tips','Sketch the spine.'
+ ].join('\n')},['guide']);
+ const deck=get('lesson').children.find(item=>item.className==='guide-deck');
+ const [,stage,navigation]=deck.children;
+ const titles=[];
+ for(let i=0;i<deck.children[0].max;i++){
+  titles.push(stage.children[0].children[1].textContent);
+  assert.doesNotMatch(JSON.stringify(stage),/Unlabeled example|A duplicate definition|What does “Definition” mean/);
+  if(i===0)assert.doesNotMatch(JSON.stringify(stage),/A lateral curve/);
+  navigation.children[2].onclick();
+ }
+ assert.deepEqual(titles,['Screening','Scoliosis','Vertebra','What does “Scoliosis” mean?','What does “Vertebra” mean?','Memory tips']);
+ browser.studyMaterials.openEditor('cards');
+ editorFields.title.value='Handwritten set';
+ editorFields.content.value='Mitosis <> Cell division\nThe {{nucleus}} contains DNA\nAnswer << Question';
+ editor.onsubmit(event);
+ const manual=state.cards.filter(card=>card.sourceDeck===deckId);
+ assert.equal(manual.length,3);
+ assert.equal(manual[0].oneWay,undefined);
+ assert.equal(manual[1].format,'fill-in-the-blank');
+ assert.equal(manual[2].question,'Question');
+ assert.equal(manual[2].oneWay,true);
+ const row=node(),shared={kind:'notes',title:'Shared notes',content:'Notes from a friend'};
+ assert.equal(browser.studyMaterials.renderMessage(row,shared,17,false),true);
+ row.children.find(child=>child.textContent==='Save to my materials').onclick();
+ assert.equal(state.notebooks.at(-1).name,'Shared notes');
+ const duplicate=node();
+ browser.studyMaterials.renderMessage(duplicate,shared,17,false);
+ assert.equal(duplicate.children.find(child=>child.textContent==='Saved').disabled,true);
+
+});
+
+test('guide-only requests ask for a lesson with worked examples and a separate answer key',async()=>{
+ const guide='## Concept explanations\nHow cells work.\n\n## Worked examples\nAn example with reasoning.\n\n## Practice problems\n1. Apply the idea.\n\n## Answer key\n1. Explain the result.';
+ const h=setup({title:'Cells',cards:[],guide,notes:'',problems:[],remarks:''});
+ const response=await h.send({...material,outputs:['guide'],files:[],links:[]});
+ assert.equal(response.status,200);
+ assert.equal((await response.json()).guide,guide);
+ assert.match(h.calls[0].body.instructions,/self-contained lesson in the guide field/);
+ assert.match(h.calls[0].body.instructions,/step by step/);
+ assert.match(h.calls[0].body.instructions,/separate Answer key section/);
+ assert.match(h.calls[0].body.instructions,/plausible incorrect definition/);
+ assert.match(h.calls[0].body.instructions,/formal technical reference/);
+ assert.match(h.calls[0].body.instructions,/assumptions, exceptions, units, or edge cases/);
 });

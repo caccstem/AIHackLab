@@ -6,3 +6,15 @@ test('all 12 packs have matching core keys and Chinese variants resolve correctl
 test('language changes are reversible and do not translate user content or form values',()=>{const h=setup();h.window.studySetLanguage('zh-Hans');assert.equal(h.settings.data,'设置');assert.equal(h.subject.data,'数学');assert.equal(h.option.getAttribute('value'),'Math');assert.equal(h.message.data,'Settings');assert.equal(h.field.value,'Password');assert.equal(h.field.getAttribute('placeholder'),'问题');assert.equal(h.grade.data,'8 年级');h.window.studySetLanguage('zh-Hant');assert.equal(h.settings.data,'設定');h.window.studySetLanguage('en');assert.equal(h.settings.data,'Settings');assert.equal(h.field.getAttribute('placeholder'),'Question')});
 test('Arabic sets RTL, saves the account preference, and restores a saved language',()=>{const h=setup();h.window.studySetLanguage('ar');assert.equal(h.document.documentElement.dir,'rtl');assert.equal(h.state.locale,'ar');assert(h.saved()>0);h.state.locale='zh-Hant';h.handlers['study-ready']();assert.equal(h.document.documentElement.lang,'zh-Hant');assert.equal(h.document.documentElement.dir,'ltr');assert.equal(h.picker.value,'zh-Hant')});
 test('Chinese decks include simplified/traditional characters and pinyin',()=>{const c={};vm.createContext(c);vm.runInContext(fs.readFileSync('public/study-assets/catalog-data.js','utf8')+';globalThis.chinese=TOPIC_DECKS.filter(d=>d.subject==="Chinese");',c);assert.equal(c.chinese.length,10);const greeting=c.chinese.find(d=>d.id.endsWith('greetings')).cards.find(card=>card.question.includes('谢谢'));assert(greeting.answer.includes('謝謝')&&greeting.answer.includes('xièxie'));assert(c.chinese.every(d=>d.level==='Language beginner'))});
+
+test('bare minutes labels never expose the translated count placeholder',()=>{
+ const h=setup();
+ for(const [code] of h.window.STUDY_LANGUAGES){
+  h.window.studySetLanguage(code);
+  const unit=h.window.studyTranslate('minutes');
+  const duration=h.window.studyTranslate('5 minutes');
+  assert(unit.trim(),code);
+  assert(!unit.includes('{n}'),code);
+  assert(duration.includes('5')&&!duration.includes('{n}'),code);
+ }
+});

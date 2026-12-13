@@ -10,5 +10,5 @@ stop.onclick=dismiss;
 // Unlock audio during the same user gesture that starts either timer.
 document.addEventListener('click',event=>{if(event.target.closest?.('#start, #count-start'))void prime()},true);
 window.studyAlarm={prime,ring,stop:dismiss};
-for(const id of ['reset','count-reset']){const anchor=document.getElementById(id);if(!anchor)continue;const button=document.createElement('button');button.type='button';button.className='test-ringtone';button.textContent='Test ringtone';button.onclick=()=>void ring('Ringtone preview');anchor.insertAdjacentElement('afterend',button)}
+for(const id of ['reset','count-reset']){const anchor=document.getElementById(id);if(!anchor)continue;const button=document.createElement('button');button.type='button';button.className='test-ringtone';button.textContent='Test ringtone';button.onclick=()=>void ring('Ringtone preview');const header=id==='count-reset'?document.getElementById('count-sound-control'):null;if(header)header.append(button);else anchor.insertAdjacentElement('afterend',button)}
 })();

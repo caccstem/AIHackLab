@@ -49,6 +49,7 @@ const stop=new Set('the a an and or to in on of is are with by for as it its tha
 function clozeQuestion(cards,level=1,rng=Math.random){if(!cards.length)return null;const card=cards[int(rng,0,cards.length-1)],saved=savedFormatQuestion(card,rng);if(saved)return saved;const matches=[...String(card.answer).matchAll(/[\p{L}\p{N}]+(?:[’'-][\p{L}\p{N}]+)*/gu)].filter(m=>(m[0].length>=3||/^\d+$/.test(m[0]))&&!stop.has(norm(m[0])));if(!matches.length)return {key:'c:'+hash(card.question+'|'+card.answer),prompt:card.question,kind:'text',answer:card.answer,answers:[card.answer],explanation:card.answer,instruction:window.StudyCardFormats?.answerHint(card.answer)||'Type the saved answer. Case and punctuation are ignored.',source:'Your saved card'};const count=Math.min(matches.length,level<=2?1:level-1);const pool=matches.slice();const selected=[];while(selected.length<count)selected.push(pool.splice(int(rng,0,pool.length-1),1)[0]);selected.sort((a,b)=>a.index-b.index);let text=card.answer;for(const m of selected.slice().reverse())text=text.slice(0,m.index)+'____'+text.slice(m.index+m[0].length);const answer=selected.map(m=>m[0]).join(' ');return {key:'c:'+hash(card.question+'|'+text),prompt:card.question,context:text,kind:'text',answer,explanation:card.answer,instruction:count>1?'Type '+count+' missing words in order, separated by spaces.':
  (window.StudyCardFormats?.answerHint(answer,{blank:true})||'Type the missing word.'),hint:level===1&&answer.length>2?'First letter: '+[...answer][0]:'',source:'Recall from your saved card'};}
 function reverseCardQuestion(cards,rng){
+ cards=cards.filter(card=>!card.oneWay);
  if(!cards.length)return null;
  const card=cards[int(rng,0,cards.length-1)],formats=window.StudyCardFormats;
  if(!formats)return null;
@@ -66,7 +67,7 @@ function savedFormatQuestion(card,rng){
  const {question,answer,format,choices}=formatted;
  return {key:'saved:'+hash(question+'|'+answer+'|'+format),prompt:question,kind:'text',saved:true,answer,
   answers:[answer],choices:format==='multiple-choice'?formats.shuffle(choices,rng):[],
-  explanation:formatted.example||'',source:'Your saved card',
+  explanation:card.solution||formatted.example||'',source:'Your saved card',
   instruction:format==='multiple-choice'?'Choose the correct answer.':
    formats.answerHint(answer,{blank:format==='fill-in-the-blank'})};
 }

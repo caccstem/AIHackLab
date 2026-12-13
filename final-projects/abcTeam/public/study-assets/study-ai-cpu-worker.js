@@ -41,6 +41,7 @@ self.onmessage=async ({data})=>{
   const generated=result?.generated_text;
   const value=typeof generated==='string'?generated:generated?.at(-1)?.content;
   if(!value)throw Error('The CPU model did not finish the draft. Try a shorter request.');
+  self.postMessage({id,tokens,partial:value});
   self.postMessage({id,value});
  }catch(error){self.postMessage({id,error:error.message||'Browser AI failed.'})}
 };

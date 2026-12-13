@@ -49,6 +49,14 @@ older=b.request('/api/messages?friend='+aid+'&before='+str(latest['messages'][0]
 assert b.request('/api/auth/logout',{})[0]==200
 assert b.request('/api/auth/login',{'username':'college'+suffix,'password':password})[0]==200
 assert len(b.request('/api/messages?friend='+aid)[1]['messages'])==50
+guide={'kind':'guide','title':'Shared biology guide','content':'## Cell structure\nA cell uses membranes to regulate transport.'}
+share={'friend':bid,'material':guide,'nonce':secrets.token_hex(16)}
+assert c.request('/api/messages',share)[0]==403
+assert a.request('/api/messages',{**share,'material':{'kind':'unknown','title':'Invalid'}})[0]==400
+assert a.request('/api/messages',share)[0]==200
+assert a.request('/api/messages',share)[0]==200
+shared=[row for row in b.request('/api/messages?friend='+aid)[1]['messages'] if row.get('material')]
+assert len(shared)==1 and shared[0]['material']==guide and shared[0]['senderId']==aid
 assert b.request('/api/friends',{'action':'block','peer':aid})[0]==200
 assert a.request('/api/messages?friend='+bid)[0]==403
 assert a.request('/api/messages',{**message,'nonce':secrets.token_hex(16)})[0]==403

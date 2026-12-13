@@ -18,3 +18,14 @@ test('selecting a generated set directly activates only its cards and displays t
  assert.equal(h.run("selectPracticeDeck('missing')"),false);
  assert.equal(h.el('#practice-set').value,'generated');
 });
+
+test('generated cards are visible in Saved flashcards even while All my cards is selected',()=>{
+ const h=setup();
+ h.run("state.generatedStudy=[{id:'generated',title:'Biology set'}];state.cards=[{sourceDeck:'generated',question:'What is osmosis?',answer:'Water crossing a membrane'},{question:'My custom card?',answer:'A custom answer'}];renderCard()");
+ assert.equal(h.el('#practice-set').value,'');
+ const sets=h.el('#saved-flashcard-sets').children;
+ assert.equal(sets[0].children[0].children[0].textContent,'Biology set');
+ assert(sets[0].open);
+ assert(sets[0].querySelectorAll('summary').some(node=>node.textContent==='What is osmosis?'));
+ assert(sets[0].querySelectorAll('p').some(node=>node.textContent==='Water crossing a membrane'));
+});

@@ -18,7 +18,7 @@ $$('[data-mode]').forEach(b=>b.onclick=()=>{running=false;mode=Number(b.dataset.
 $('#minutes').onchange=()=>{const n=Number($('#minutes').value);if(!Number.isInteger(n)||n<1||n>120){$('#minutes').value=duration;return}running=false;duration=n;remaining=n*60;showTimer()};
 setInterval(()=>{if(!running)return;remaining=Math.max(0,Math.ceil((end-Date.now())/1000));if(remaining===0){running=false;window.studyAlarm?.ring(mode===25?'Focus session complete!':'Break complete!');if(mode===25){state.sessions++;state.focusMinutes=(state.focusMinutes||0)+duration;activity("minutes",duration);save();renderTasks();toast('Focus session complete! Your grove is growing. Take a break.')}else toast('Break complete. Ready for your next small step?')}showTimer()},250);
 $('#notebook').value=state.notes;$('#notebook').oninput=()=>{state.notes=$('#notebook').value;save();$('#note-status').textContent='Saving to your account…'};
-let current=0,flipped=false,activeCardDeck='';
+let current=0,flipped=false,activeCardDeck='',shownCard=null;
 function cardDirection(){return $('#card-direction')?.value||'front'}
 function practiceCards(){return activeCardDeck?state.cards.filter(c=>c.sourceDeck===activeCardDeck):state.cards}
 function selectPracticeDeck(id){
@@ -26,6 +26,14 @@ function selectPracticeDeck(id){
  activeCardDeck=id;current=0;flipped=false;
  renderCard();
  document.dispatchEvent(new CustomEvent('study-practice-scope-change'));
+ return true;
+}
+function openPracticeDeck(id){
+ if(!selectPracticeDeck(id))return false;
+ go('cards');
+ $('#library-browser').open=false;
+ window.startAdaptive?.();
+ $('#adaptive-practice').scrollIntoView({block:'start'});
  return true;
 }
 function cardText(tag,text){
@@ -82,14 +90,23 @@ function renderCard(){
  window.updatePracticeSets?.();
  const cards=practiceCards(),box=$('#card-space');
  box.replaceChildren();
+ shownCard=null;
+ $('#delete-card').disabled=true;
  $('#card-controls').hidden=!cards.length;
  if(!cards.length){
   box.textContent='Choose a ready-made topic or make your own card to start practicing.';
   return;
  }
- const direction=cardDirection(),total=cards.length*(direction==='both'?2:1);
+ const direction=cardDirection();
+ const reverseCards=cards.filter(card=>!card.oneWay);
+ const first=direction==='back'?reverseCards:cards;
+ const total=first.length+(direction==='both'?reverseCards.length:0);
+ if(!total){box.textContent='This set is practiced from question to answer. Choose Front to back.';$('#card-count').textContent='';return}
  current=((current%total)+total)%total;
- const original=cards[current%cards.length],reverse=direction==='back'||(direction==='both'&&current>=cards.length);
+ const reverse=direction==='back'||current>=first.length;
+ const original=current<first.length?first[current]:reverseCards[current-first.length];
+ shownCard=original;
+ $('#delete-card').disabled=false;
  const card=window.StudyCardFormats.side(original,reverse,cards),formatted=card.format&&window.StudyCardFormats.tidy(card);
  if(formatted&&formatted.format!=='recall')renderFormattedCard(box,formatted);
  else{
@@ -99,6 +116,7 @@ function renderCard(){
   const content=cardText('span',flipped?card.answer:card.question);
   button.append(label,content);button.onclick=()=>{flipped=!flipped;renderCard()};
   box.append(button);
+  if(flipped&&card.solution)box.append(cardText('p',card.solution));
  }
  $('#card-count').textContent=(current+1)+' / '+total;
  if(flipped){
@@ -144,4 +162,4 @@ $('#card-form').onsubmit=e=>{
  state.cards.push(card);activeCardDeck='';current=state.cards.length-1;flipped=false;
  save();renderCard();e.target.reset();syncCardFormat();
 };
-$('#next').onclick=()=>{current++;flipped=false;renderCard()};$('#previous').onclick=()=>{current--;flipped=false;renderCard()};$('#delete-card').onclick=()=>{const cards=practiceCards(),chosen=cards[current%cards.length];state.cards=state.cards.filter(c=>c!==chosen);save();flipped=false;renderCard()};renderTasks();renderCard();showTimer();
+$('#next').onclick=()=>{current++;flipped=false;renderCard()};$('#previous').onclick=()=>{current--;flipped=false;renderCard()};$('#delete-card').onclick=()=>{if(!shownCard)return;state.cards=state.cards.filter(c=>c!==shownCard);save();flipped=false;renderCard()};renderTasks();renderCard();showTimer();

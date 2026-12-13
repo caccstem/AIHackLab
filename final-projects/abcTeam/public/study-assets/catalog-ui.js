@@ -13,8 +13,85 @@ function deckTitle(id){
   state.generatedStudy?.find(set=>set.id===id)?.title||
   state.cards.find(card=>card.sourceDeck===id)?.sourceTitle||'Saved topic';
 }
+const openSets=new Set();
+let savedCardArray,savedCount=0,savedTitles='',latestGenerated='';
+function savedGroups(){
+ const groups=new Map();
+ for(const card of state.cards){
+  const id=card.sourceDeck||'';
+  if(!groups.has(id))groups.set(id,[]);
+  groups.get(id).push(card);
+ }
+ return [...groups].reverse().sort(([a],[b])=>Number(!!b)-Number(!!a)).map(([id,cards])=>({id,cards,title:id?deckTitle(id):'My custom cards'}));
+}
+document.querySelector('#create-flashcard-set')?.addEventListener('click',()=>window.studyMaterials.openEditor('cards'));
+function renderSavedFlashcards(){
+ const box=el('#saved-flashcard-sets');
+ const titles=JSON.stringify(state.cards.map(card=>card.sourceTitle||''));
+ if(state.cards===savedCardArray&&state.cards.length===savedCount&&titles===savedTitles)return;
+ savedCardArray=state.cards;savedCount=state.cards.length;savedTitles=titles;
+ box.replaceChildren();
+ const groups=savedGroups();
+ if(!groups.length){make('p','Generate a set or add cards to see them here.',box);return}
+ const newest=groups[0]?.id||'';
+ if(newest&&newest!==latestGenerated)openSets.add(newest);
+ latestGenerated=newest;
+ for(const group of groups){
+  const detail=make('details','',box);
+  detail.className='saved-flashcard-set';
+  detail.open=openSets.has(group.id);
+  const summary=make('summary','',detail);
+  make('strong',group.title,summary);
+  make('span',(group.cards.every(card=>card.materialKind==='problems')?'Practice problems · ':'')+group.cards.length+' '+(group.cards.length===1?'card':'cards'),summary);
+  let loaded=false;
+  const showCards=()=>{
+   if(loaded)return;
+   loaded=true;
+   if(group.id){
+    const practice=make('button','Practice this set',detail);
+    practice.type='button';practice.onclick=()=>openPracticeDeck(group.id);
+   }
+   const kind=group.cards.every(card=>card.materialKind==='problems')?'problems':'cards';
+   const share=make('button','Share',detail);
+   share.type='button';
+   share.onclick=()=>window.studyMaterials?.share({kind,title:group.title,cards:group.cards});
+   if(group.id&&group.cards.some(card=>card.sourceTitle)){
+    const rename=make('button','Rename',detail);
+    rename.type='button';
+    rename.onclick=()=>{
+     const title=window.prompt('Rename this set',group.title)?.trim().slice(0,60);
+     if(!title)return;
+     for(const card of group.cards)card.sourceTitle=title;
+     save();window.updatePracticeSets();
+    };
+   }
+   const list=make('ul','',detail);
+   let cursor=0,more;
+   const next=()=>{
+    const end=Math.min(group.cards.length,cursor+12);
+    for(;cursor<end;cursor++){
+     const card=group.cards[cursor],item=make('li','',list);
+     const preview=make('details','',item);
+     make('summary',card.question,preview);
+     make('p',card.answer,preview);
+     if(card.example)make('p',card.example,preview);
+     if(card.solution)make('p',card.solution,preview);
+    }
+    if(more)more.hidden=cursor>=group.cards.length;
+   };
+   next();
+   if(cursor<group.cards.length){
+    more=make('button','Show more cards',detail);more.type='button';more.onclick=next;
+   }
+  };
+  if(detail.open)showCards();
+  detail.ontoggle=()=>{
+   if(detail.open){openSets.add(group.id);showCards()}else openSets.delete(group.id);
+  };
+ }
+}
 window.updatePracticeSets=()=>{
- const select=el('#practice-set'),ids=[...new Set(state.cards.map(c=>c.sourceDeck).filter(Boolean))];
+ const select=el('#practice-set'),ids=savedGroups().filter(group=>group.id).map(group=>group.id);
  if(activeCardDeck&&!ids.includes(activeCardDeck))ids.push(activeCardDeck);
  select.replaceChildren();
  const all=make('option','All my cards ('+state.cards.length+')',select);
@@ -28,6 +105,7 @@ window.updatePracticeSets=()=>{
  const title=activeCardDeck?deckTitle(activeCardDeck):'All my cards',count=practiceCards().length;
  el('#practice-heading').textContent=activeCardDeck?'Practice · '+title:'Practice flashcards';
  el('#practice-current-deck').textContent=title+' · '+count+' '+(count===1?'card':'cards');
+ renderSavedFlashcards();
 };
 el('#practice-set').onchange=event=>selectPracticeDeck(event.target.value);
 for(const selector of ['#deck-search','#deck-subject','#deck-level'])el(selector).addEventListener(selector==='#deck-search'?'input':'change',()=>{page=0;el('#deck-preview').hidden=true;render()});

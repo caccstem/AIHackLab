@@ -28,7 +28,7 @@ schedule.innerHTML=`
  <div class="schedule-heading"><div><h2>My Schedule</h2><p class="muted">Build your recurring week. Add classes, travel, and sleep, then mark time you can study as Available.</p></div><button type="button" class="primary" id="schedule-add-block">Add time block</button></div>
  <div class="schedule-legend" aria-label="Schedule categories"></div>
  <div class="schedule-grid-scroll"><div id="schedule-grid" role="grid" aria-label="Recurring weekly schedule in 15-minute intervals"></div></div>
- <p class="muted">Select a slot to add or edit a block. Use the start and end fields to cover several slots at once.</p>
+ <p class="muted">Drag over empty slots to select a time range, or use Add time block to type the times. Click an existing block to edit it.</p>
  <section class="schedule-live"><div class="schedule-heading"><div><h3>Study plan</h3><p class="muted">Automatically find study time for unfinished tasks within your available blocks.</p></div><button type="button" id="schedule-live-toggle"></button></div><div id="schedule-live-items"></div></section>
  <dialog id="schedule-block-dialog" class="schedule-dialog"><form id="schedule-block-form">
   <h3>Weekly time block</h3>
@@ -116,7 +116,8 @@ function drawWeek(){
   label.setAttribute('role','rowheader');row.append(label);
   days.forEach((day,index)=>{
    const value=slots.get(index+':'+start),cell=make('div');cell.setAttribute('role','gridcell');
-   const slot=button(value?.first?(value.block.title||categories[value.block.type]):'',()=>{
+   const slot=button(value?.first?(value.block.title||categories[value.block.type]):'',event=>{
+    if(skipDragClick&&event?.detail)return;
     selectedCell={day:index,start};
     openBlock(value?.block);
    });
@@ -133,6 +134,53 @@ function drawWeek(){
  }
  grid.parentElement.scrollTop=previousTop;
 }
+let drag=null,skipDragClick=false;
+const slotAt=(day,start)=>grid.querySelector(`button[data-day="${day}"][data-start="${start}"]`);
+function clearDragPreview(){
+ for(const slot of grid.querySelectorAll('[data-drag-selected]'))delete slot.dataset.dragSelected;
+}
+function selectedRange(origin,end){
+ const direction=Math.sign(end-origin.start);
+ let last=origin.start;
+ while(last!==end){
+  const next=last+direction*STEP;
+  if(slotAt(origin.day,next)?.dataset.category)break;
+  last=next;
+ }
+ return {day:origin.day,start:Math.min(origin.start,last),end:Math.max(origin.start,last)+STEP};
+}
+grid.onpointerdown=event=>{
+ skipDragClick=false;
+ const slot=event.target.closest('button[data-day][data-start]');
+ if(drag||event.button!==0||event.pointerType==='touch'||!slot||slot.dataset.category)return;
+ drag={id:event.pointerId,slot,day:Number(slot.dataset.day),start:Number(slot.dataset.start),range:null};
+ slot.setPointerCapture?.(event.pointerId);
+};
+grid.onpointermove=event=>{
+ if(event.pointerId!==drag?.id)return;
+ const target=document.elementFromPoint(event.clientX,event.clientY)?.closest('#schedule-grid button[data-day][data-start]');
+ if(!target)return;
+ const end=Number(target.dataset.start);
+ if(end===drag.start&&!drag.range)return;
+ const range=selectedRange(drag,end);
+ if(range.start===drag.range?.start&&range.end===drag.range?.end)return;
+ drag.range=range;
+ clearDragPreview();
+ for(let start=range.start;start<range.end;start+=STEP)slotAt(range.day,start).dataset.dragSelected='';
+};
+function finishDrag(event,canceled=false){
+ if(event.pointerId!==drag?.id)return;
+ const {range}=drag;
+ drag=null;
+ clearDragPreview();
+ if(canceled||!range)return;
+ skipDragClick=true;
+ selectedCell={day:range.day,start:range.start};
+ openBlock(null,range);
+}
+grid.onpointerup=event=>finishDrag(event);
+grid.onpointercancel=event=>finishDrag(event,true);
+grid.onlostpointercapture=event=>finishDrag(event,true);
 grid.onkeydown=event=>{
  const slot=event.target.closest('button[data-day]');
  if(!slot||!['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(event.key))return;
@@ -144,12 +192,12 @@ grid.onkeydown=event=>{
  const next=grid.querySelector(`button[data-day="${selectedCell.day}"][data-start="${selectedCell.start}"]`);
  next.tabIndex=0;next.focus();
 };
-function openBlock(block){
+function openBlock(block,range){
  editingBlock=block?.id||null;
  blockForm.reset();
  blockForm.elements.day.value=block?.day??selectedCell.day;
  blockForm.elements.start.value=clock(block?.start??selectedCell.start);
- blockForm.elements.end.value=clock((block?.end??(selectedCell.start+STEP))%DAY);
+ blockForm.elements.end.value=clock((block?.end??range?.end??(selectedCell.start+STEP))%DAY);
  blockForm.elements.category.value=block?.type||'class';
  blockForm.elements.title.value=block?.title||'';
  blockForm.elements.details.value=block?.details||'';
@@ -219,10 +267,13 @@ eventForm.onsubmit=event=>{
  selectedDate=item.date;month=item.date.slice(0,7)+'-01';
  eventDialog.close();save();
 };
-function changeMonth(delta){
+function shiftMonth(delta){
  const value=new Date(month+'T12:00:00Z');
  value.setUTCMonth(value.getUTCMonth()+delta);
- month=value.toISOString().slice(0,10);
+ return value.toISOString().slice(0,10);
+}
+function changeMonth(delta){
+ month=shiftMonth(delta);
  selectedDate=month;
  drawCalendar();
 }
@@ -233,19 +284,48 @@ function drawCalendar(){
  const box=el('calendar-grid'),detail=el('calendar-day'),plan=currentPlan(),tasks=allTasks();
  box.replaceChildren();
  el('calendar-month').textContent=showDate(month,{month:'long',year:'numeric'});
- days.forEach(day=>box.append(make('span',day.slice(0,3))));
- const start=dateAfter(month,-weekday(month));
- for(let offset=0;offset<42;offset++){
-  const date=dateAfter(start,offset);
-  const total=state.scheduleEvents.filter(event=>event.date===date).length+
-   tasks.filter(task=>task.due===date&&!task.done).length+
-   plan.sessions.filter(session=>session.date===date).length;
-  const day=button(String(Number(date.slice(-2))),()=>{selectedDate=date;month=date.slice(0,7)+'-01';drawCalendar();box.querySelector('[aria-pressed=true]')?.focus()});
-  day.setAttribute('aria-label',date+(total?' · '+total+' items':''));
+ days.forEach(day=>{
+  const heading=make('span',day.slice(0,3));
+  heading.title=day;
+  box.append(heading);
+ });
+ const itemsByDate=new Map();
+ function addItem(date,title,kind){
+  if(!date)return;
+  if(!itemsByDate.has(date))itemsByDate.set(date,[]);
+  itemsByDate.get(date).push({title,kind});
+ }
+ for(const event of state.scheduleEvents)addItem(event.date,event.title,'event');
+ for(const task of tasks)if(!task.done)addItem(task.due,task.title,'task');
+ for(const session of plan.sessions)addItem(session.date,session.title,'study');
+ const firstWeekday=weekday(month),start=dateAfter(month,-firstWeekday);
+ const nextMonth=shiftMonth(1);
+ const daysInMonth=Number(dateAfter(nextMonth,-1).slice(-2));
+ const cellCount=Math.ceil((firstWeekday+daysInMonth)/7)*7;
+ const today=localDate(new Date());
+ for(let offset=0;offset<cellCount;offset++){
+  const date=dateAfter(start,offset),items=itemsByDate.get(date)||[];
+  const day=button('',()=>{selectedDate=date;month=date.slice(0,7)+'-01';drawCalendar();box.querySelector('[aria-pressed=true]')?.focus()});
+  day.setAttribute('aria-label',showDate(date,{weekday:'long',month:'long',day:'numeric',year:'numeric'})+(items.length?' · '+items.length+(items.length===1?' item':' items'):''));
   day.setAttribute('aria-pressed',String(date===selectedDate));
-  if(date===localDate(new Date()))day.setAttribute('aria-current','date');
+  if(date===today)day.setAttribute('aria-current','date');
   if(date.slice(0,7)!==month.slice(0,7))day.className='other-month';
-  if(total)day.append(make('small',String(total)));
+  const number=make('span',String(Number(date.slice(-2))));
+  number.className='calendar-day-number';
+  day.append(number);
+  if(items.length){
+   const preview=make('span');
+   preview.className='calendar-cell-items';
+   for(const item of items.slice(0,2)){
+    const title=make('span',item.title);
+    title.className='calendar-item calendar-item-'+item.kind;
+    preview.append(title);
+   }
+   if(items.length>2)preview.append(make('small','+'+(items.length-2)+' more'));
+   const count=make('span',String(items.length));
+   count.className='calendar-cell-count';
+   day.append(preview,count);
+  }
   box.append(day);
  }
  detail.replaceChildren(make('h4',showDate(selectedDate,{weekday:'long',month:'long',day:'numeric'})));

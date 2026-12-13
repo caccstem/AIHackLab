@@ -20,7 +20,7 @@ panel.innerHTML=`
    <small id="ai-file-hint">Up to 3 files, 2 MB each. PDF, Word, PowerPoint, Excel, text, Markdown, or CSV.</small></div>
    <label id="ai-link-field">Public links<textarea name="links" rows="2" maxlength="7550" placeholder="One link per line, up to 5"></textarea></label>
    <fieldset><legend>Choose one output</legend>
-    <label><input type="radio" name="output" value="notes"> Notes</label>
+    <label><input type="radio" name="output" value="notes"> Detailed notes</label>
     <label><input type="radio" name="output" value="cards" checked> Flashcards</label>
     <label><input type="radio" name="output" value="problems"> Practice problems</label>
     <label><input type="radio" name="output" value="guide"> Study guide</label>
@@ -57,9 +57,6 @@ panel.innerHTML=`
 
 const materials=panel.querySelector('#ai-materials'),plan=panel.querySelector('#ai-plan');
 const results=panel.querySelector('#ai-results');
-const library=document.getElementById('generated-study');
-let selectedMaterialId='';
-if(!Array.isArray(state.generatedStudy))state.generatedStudy=[];
 
 for(const button of panel.querySelectorAll('[data-go]'))button.onclick=()=>go(button.dataset.go);
 const zone=Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -346,8 +343,8 @@ function scheduleFallback(request){
 }
 const cpuOutputs={
  cards:{heading:'Flashcards',budget:210,rule:'For vocabulary, write Question: What does the word mean?, Answer: its definition, Term: the word, Example: one sentence that uses that word. Use source examples when given. Give 2–4 short cards. For other facts omit Term and Example. You may use ____ for a blank or add Choices: wrong option | wrong option.'},
- guide:{heading:'Study guide',budget:100,rule:'Use at most 70 words, with key facts and one review question.'},
- notes:{heading:'Notes',budget:80,rule:'Use at most 55 words and short bullets.'},
+ guide:{heading:'Study guide',budget:400,rule:'Start with ## Concept explanations. Use a ### heading and one or two complete sentences per main idea. Include a brief worked example. Then add ## Vocabulary with up to six important terms, one short actual term | definition row each. Omit table headers and placeholders.'},
+ notes:{heading:'Notes',budget:320,rule:'Write formal technical notes, not an overview. Use ## Technical details and ### subheadings. Define terms precisely, explain mechanisms or methods step by step, and include important conditions, units, and distinctions supported by the source.'},
  problems:{heading:'Practice problems',budget:120,rule:'Write one short exercise using Problem:, Answer:, and Solution: lines.'}
 };
 const materialButtonLabels={notes:'Generate notes',cards:'Generate flashcards',problems:'Generate practice problems',guide:'Generate study guide'};
@@ -375,27 +372,151 @@ function cpuDraft(text,outputs){
   guide:sections.guide.join('\n').trim(),notes:sections.notes.join('\n').trim(),
   problems:readProblems(sections.problems.join('\n'))};
 }
+const guidePractice={heading:'Memory tips, practice problems, and answer key',budget:280,
+ rule:'Under ## Memory tips give a specific memory cue. Under ## Practice problems give two short numbered questions, starting with 1. Under ## Answer key give one short matching numbered answer per question. Use complete sentences and finish the entire answer key.'};
+const guideSections=['concept explanations','vocabulary','memory tips','practice problems','answer key'];
+const guideIncomplete='No usable study guide could be generated. Add study material with a few complete sentences.';
+const guideLabels=['Concept explanations','Vocabulary','Memory tips','Practice problems','Answer key'];
+const guideAliases={
+ 'concept review':'concept explanations','key concepts':'concept explanations',review:'concept explanations',
+ 'key terms':'vocabulary',glossary:'vocabulary','study tips':'memory tips','memorization hacks':'memory tips',
+ 'practice questions':'practice problems',practice:'practice problems',questions:'practice problems',exercises:'practice problems',answers:'answer key',solutions:'answer key','answer explanations':'answer key'
+};
+function guideParts(guide,fallback){
+ const sections=new Map();
+ let current=fallback;
+ for(const line of (typeof guide==='string'?guide:'').split(/\r?\n/)){
+  if(/^\s*(?:```.*|END OF SECTION[.!]?)\s*$/i.test(line))continue;
+  const label=line.trim().replace(/^#{1,6}\s+/,'').replace(/\*\*/g,'').replace(/:$/,'').replace(/^part\s+\d+\s*[:–—-]\s*/i,'').toLowerCase();
+  const heading=guideAliases[label]||label;
+  if(guideSections.includes(heading)){current=heading;continue}
+  if(current){
+   if(!sections.has(current))sections.set(current,[]);
+   sections.get(current).push(line);
+  }
+ }
+ return sections;
+}
+function recoverGuide(guide,{fallback,cutoff=false}={}){
+ const sections=guideParts(guide,fallback);
+ const lastSection=[...sections.keys()].at(-1);
+ const body=key=>(sections.get(key)||[]).join('\n').trim();
+ function prose(key){
+  const value=body(key).replace(/(?:^|\n)\s*#{1,6}[^\n]*$/,'').trim();
+  if(!cutoff||key!==lastSection)return value;
+  const complete=[...value.matchAll(/[.!?。！？](?=["”’')\]]*(?:\s|$))/g)].at(-1);
+  return complete?value.slice(0,complete.index+1):'';
+ }
+ const vocabularyLines=body('vocabulary').split('\n');
+ if(cutoff&&lastSection==='vocabulary')vocabularyLines.pop();
+ const vocabulary=vocabularyLines.filter(line=>{
+  const fields=line.replace(/^\s*\|\s*|\s*\|\s*$/g,'').split('|').map(field=>field.trim());
+  if(fields.length===1)return /^(?:[-*•]\s+)?[^:]+:\s+\S/.test(line)&&!/^\s*(?:[-*•]\s+)?(?:definition|term|word)\s*:/i.test(line);
+  return !!fields[0]&&!!fields[1]&&!/^(?:term|word|definition|[-:\s]+)$/i.test(fields[0].replace(/[*_]/g,''));
+ }).join('\n');
+ function items(key){
+  const value=prose(key);
+  const matches=[...value.matchAll(/^[ \t]*(?:[-*]\s+)?(?:\*\*)?(?:(?:Q(?:uestion)?|A(?:nswer)?)\s*)?(\d+)[.):][ \t]*(?:\*\*)?[ \t]+/gim)];
+  return new Map(matches.map((match,index)=>[Number(match[1]),
+   value.slice(match.index+match[0].length,matches[index+1]?.index).trim()]).filter(([,content])=>content));
+ }
+ const questions=items('practice problems'),answers=items('answer key');
+ const matched=[...questions].filter(([number])=>answers.has(number));
+ const format=entries=>entries.map(([number,value])=>number+'. '+value).join('\n\n');
+ const values=[prose('concept explanations'),vocabulary,prose('memory tips'),
+  questions.size?format([...questions]):prose('practice problems'),
+  questions.size&&answers.size?format(matched.map(([number])=>[number,answers.get(number)])):prose('answer key')];
+ return {
+  guide:values.map((value,index)=>value?'## '+guideLabels[index]+'\n'+value:'').filter(Boolean).join('\n\n'),
+  partial:cutoff||values.some(value=>!value)||matched.length!==questions.size
+ };
+}
+const guideSteps=[
+ {stage:cpuOutputs.guide,fallback:'concept explanations'},
+ {stage:guidePractice}
+];
+function completedGuideText(partial){
+ if(typeof partial!=='string')return '';
+ // A new heading closes the preceding slide. Keep the open text out of the preview.
+ const boundaries=[...partial.matchAll(/^#{2,6}\s+[^\n]+\n/gm)];
+ const last=boundaries.at(-1);
+ return last?.index>0?partial.slice(0,last.index):'';
+}
+async function generateCPUGuide(loaded,request,signal,notify){
+ const input=[request.text,...request.files.map(file=>file.name+'\n'+file.text),
+  request.instructions?'Student preferences: '+request.instructions:''].filter(Boolean).join('\n\n');
+ const drafts=[];
+ let timedOut=false,recoveredCutoff=false;
+ for(const [index,{stage,fallback}] of guideSteps.entries()){
+  const {heading,budget,rule}=stage;
+  const label=index===0?'concept explanations and vocabulary':heading.toLowerCase();
+  const describe=step=>notify({label,index:index+1,total:guideSteps.length,budget,...step});
+  describe({phase:'Reading your material'});
+  let value='',cutoff=false;
+  try{
+   value=await loaded.generate([
+    {role:'system',content:'Use only the study material. '+rule+' Keep the section concise and finish each thought.'},
+    {role:'user',content:input}
+   ],{maxTokens:budget,signal,onProgress:message=>{
+    if(Number.isInteger(message.tokens))cutoff=message.tokens>=budget;
+    const completed=completedGuideText(message.partial);
+    const guidePreview=completed?drafts.concat(recoverGuide(completed).guide).join('\n\n'):undefined;
+    describe(Number.isInteger(message.tokens)?{phase:'Writing draft',tokens:message.tokens,guidePreview}:{phase:'Reading your material'});
+   }});
+  }catch(error){
+   if(signal?.aborted||error.name!=='TimeoutError')throw error;
+   value=error.partial||'';cutoff=true;timedOut=true;
+  }
+  describe({phase:'Checking the draft'});
+  recoveredCutoff||=cutoff;
+  if(typeof value==='string'&&!/^\s*(?:I (?:could not|cannot|can't|was unable to)|Unable to)\b/i.test(value)){
+   const hasHeading=guideParts(value).size>0;
+   const draft=recoverGuide(value,{fallback:hasHeading?undefined:fallback,cutoff});
+   if(draft.guide)drafts.push(draft.guide);
+  }
+  if(drafts.length)describe({phase:'Checking the draft',guidePreview:drafts.join('\n\n')});
+  if(timedOut)break;
+ }
+ return {title:'Study guide',guide:drafts.join('\n\n'),remarks:timedOut?'The browser model timed out.':recoveredCutoff?'A section reached the browser model’s output limit.':''};
+}
+const noteClarifications={heading:'Clarifications and exceptions',budget:300,
+ rule:'Use ## Clarifications and exceptions. Focus on small details that could be misunderstood. Distinguish easily confused terms and explain conditions, edge cases, or a short example where backed by the source. Do not repeat the broad overview or add unsupported details.'};
+function documentText(text,output){
+ const json=readJSONObject(text);
+ return cleanText(json?.[output]||text.replace(/^\s*```[^\n]*\n|\n\s*```\s*$/g,''),11000);
+}
 async function generateCPUMaterials(loaded,request,signal,notify){
- const selected=request.outputs[0],{heading,budget,rule}=cpuOutputs[selected];
+ const selected=request.outputs[0];
+ if(selected==='guide')return generateCPUGuide(loaded,request,signal,notify);
+ const isNotes=selected==='notes';
+ const stages=isNotes?[cpuOutputs.notes,noteClarifications]:[cpuOutputs[selected]];
  const input=['Study material:',request.text,...request.files.map(file=>file.name+'\n'+file.text),
   request.instructions?'Student preferences: '+request.instructions:''].filter(Boolean).join('\n\n');
- const label=heading.toLowerCase();
- const describe=step=>notify({label,index:1,total:1,budget,...step});
- describe({phase:'Reading your material'});
- let text,stalled=false;
- try{
-  text=await loaded.generate([
-   {role:'system',content:'Use only the supplied material. Output only '+heading.toLowerCase()+'. Do not write an introduction. '+rule},
-   {role:'user',content:input}
-  ],{maxTokens:budget,signal,onProgress:message=>describe(Number.isInteger(message.tokens)
-   ?{phase:'Writing draft',tokens:message.tokens}:{phase:'Reading your material'})});
- }catch(error){
-  if(signal?.aborted||error.name!=='TimeoutError')throw error;
-  text=error.partial||'';stalled=true;
+ const drafts=[];
+ let stalled=false;
+ for(const [index,{heading,budget,rule}] of stages.entries()){
+  const label=isNotes&&index===0?'technical details':heading.toLowerCase();
+  const describe=step=>notify({label,index:index+1,total:stages.length,budget,...step});
+  describe({phase:'Reading your material'});
+  let text;
+  try{
+   text=await loaded.generate([
+    {role:'system',content:'Base explanations on the supplied material. Output only '+label+'. Skip the introduction. '+rule},
+    {role:'user',content:input}
+   ],{maxTokens:budget,signal,onProgress:message=>describe(Number.isInteger(message.tokens)
+    ?{phase:'Writing draft',tokens:message.tokens}:{phase:'Reading your material'})});
+  }catch(error){
+   if(signal?.aborted||error.name!=='TimeoutError')throw error;
+   text=error.partial||'';stalled=true;
+  }
+  describe({phase:'Checking the draft'});
+  if(typeof text==='string'&&!/^\s*(?:I (?:could not|cannot|can't|was unable to)|Unable to)\b/i.test(text))drafts.push(text);
+  if(stalled)break;
  }
- describe({phase:'Checking the draft'});
- const data=localResult(cpuDraft(text,[selected]),request);
- if(stalled)data.remarks='The CPU model stalled. Review the material recovered so far.';
+ const draft=isNotes?{title:cpuOutputs[selected].heading,[selected]:drafts.map(text=>documentText(text,selected)).filter(Boolean).join('\n\n')}:cpuDraft(drafts.join('\n'),[selected]);
+ const data=localResult(draft,request);
+ if(isNotes&&(stalled||drafts.length!==stages.length))data.remarks='The CPU model returned an incomplete draft. Review the sections it finished.';
+ else if(stalled)data.remarks='The CPU model stalled. Review the material recovered so far.';
  return data;
 }
 function excerptsFrom(request){
@@ -439,9 +560,10 @@ function completeFromSource(data,request){
  const filled=[];
  for(const key of missing){
   if(key==='cards')data.cards=cards.slice(0,4).map(item=>item.card);
-  else if(key==='notes')data.notes=bullets;
-  else if(key==='guide')data.guide='Key points from your material\n'+bullets+(cards.length
-   ?'\n\nQuick review\n'+cards.slice(0,2).map(item=>'• '+item.card.question).join('\n'):'');
+  else if(key==='notes'){
+   data.notes='## Source details\n'+excerpts.map(excerpt=>'• '+excerpt).join('\n');
+   data.remarks=[data.remarks,'The model did not finish the technical notes. These details were taken directly from the source.'].filter(Boolean).join(' ');
+  }
   else if(key==='problems')data.problems=cards.slice(0,2).map(({excerpt,card})=>({
    prompt:card.format==='fill-in-the-blank'?'Complete the statement from your material: '+card.question:card.question,
    answer:card.answer,solution:'Check this line from your source: '+excerpt
@@ -480,20 +602,23 @@ async function generateLocal(request,signal,notify){
    output={title:'Study schedule',sessions:readSessions(text)};
   }else{
    const result=await loaded.engine.chat.completions.create({
-    temperature:.2,max_tokens:1200,
+    temperature:.2,max_tokens:request.outputs?.includes('notes')?3200:request.outputs?.includes('guide')?2400:1200,
     response_format:{type:'json_object',schema:JSON.stringify(settings.schema)},
     messages:[{role:'system',content:settings.instructions+
-     (request.mode==='materials'?' Focus only on '+cpuOutputs[request.outputs[0]].heading.toLowerCase()+'. '+cpuOutputs[request.outputs[0]].rule:
+     (request.mode==='materials'?' Focus only on '+cpuOutputs[request.outputs[0]].heading.toLowerCase()+'. '+(request.outputs[0]==='guide'?'':cpuOutputs[request.outputs[0]].rule):
       ' Keep the plan to at most 10 sessions.')+' Return JSON matching the response schema.'},
      {role:'user',content:input}]
    });
    const choice=result.choices?.[0];
    output=readJSONObject(choice?.message?.content);
+   if(request.outputs?.includes('guide')&&choice?.finish_reason==='length'){
+    output={...output,guide:recoverGuide(output?.guide,{cutoff:true}).guide,remarks:'The browser model reached its output limit.'};
+   }
   }
  }catch(error){
   const fallback=request.mode==='plan'&&scheduleFallback(request);
   if(fallback)return fallback;
-  if(request.mode!=='materials'||signal?.aborted)throw error;
+  if(request.mode!=='materials'||request.outputs.includes('guide')||signal?.aborted)throw error;
   output={remarks:'The browser model could not finish its draft.'};
  }
  const data=localResult(output,request);
@@ -505,6 +630,7 @@ async function generateLocal(request,signal,notify){
  if(request.mode==='materials'){
   completeFromSource(data,request);
   if(!data.cards.length&&!data.guide&&!data.notes&&!data.problems.length){
+   if(request.outputs.includes('guide'))return data;
    throw Error('There is too little readable source text to make study materials. Paste a few complete sentences or upload a text file.');
   }
  }
@@ -526,120 +652,6 @@ function action(label,handler){
   catch(error){toast(error.message)}
  };
  return button;
-}
-function libraryButton(text,handler){
- const node=element('button',text);
- node.type='button';
- node.onclick=handler;
- return node;
-}
-function materialTitleControls(current){
- const row=element('div',''),form=element('form',''),label=element('label','Study set name');
- row.className='generated-study-title';
- form.id='rename-study-set';form.hidden=true;
- const input=document.createElement('input');
- input.name='title';input.value=current.title;input.required=true;input.maxLength=60;
- label.append(input);
- const rename=libraryButton('Rename',()=>{
-  form.hidden=false;
-  rename.setAttribute('aria-expanded','true');
-  input.focus();input.select();
- });
- rename.setAttribute('aria-controls',form.id);
- rename.setAttribute('aria-expanded','false');
- const cancel=()=>{
-  form.hidden=true;input.value=current.title;input.setCustomValidity('');
-  rename.setAttribute('aria-expanded','false');rename.focus();
- };
- const submit=element('button','Save name');
- submit.className='primary';submit.type='submit';
- input.oninput=()=>input.setCustomValidity('');
- form.onkeydown=event=>{
-  if(event.key==='Escape'){event.preventDefault();cancel()}
- };
- form.onsubmit=event=>{
-  event.preventDefault();
-  const title=input.value.trim().slice(0,60);
-  if(!title){input.setCustomValidity('Enter a name for this study set.');input.reportValidity();return}
-  if(title===current.title){cancel();return}
-  current.title=title;
-  for(const card of state.cards)if(card.sourceDeck===current.id)card.sourceTitle=title;
-  save();
-  window.updatePracticeSets?.();
-  renderMaterials();
-  library.querySelector('[aria-controls="rename-study-set"]')?.focus();
- };
- form.append(label,submit,libraryButton('Cancel',cancel));
- row.append(element('h3',current.title),rename);
- return [row,form];
-}
-function renderMaterials(){
- if(!library)return;
- library.replaceChildren(element('h2','My study materials'));
- const records=state.generatedStudy;
- if(!records.length){
-  library.append(element('p','Your generated flashcards, notes, guides, and practice problems appear here.'),
-   libraryButton('Open AI Study Studio',()=>go('study-ai')));
-  return;
- }
- const current=records.find(item=>item.id===selectedMaterialId)||records.at(-1);
- const picker=element('select',''),label=element('label','Study set');
- for(const item of records.slice().reverse()){
-  const option=element('option',item.title);
-  option.value=item.id;picker.append(option);
- }
- picker.value=current.id;
- picker.onchange=()=>{selectedMaterialId=picker.value;renderMaterials();library.querySelector('select')?.focus()};
- label.append(picker);
- library.append(label,libraryButton('Generate another output',()=>go('study-ai')),...materialTitleControls(current));
- if(current.remarks)library.append(element('p',current.remarks));
- const cards=state.cards.filter(card=>card.sourceDeck===current.id);
- if(cards.length){
-  const section=element('section','');
-  section.append(element('h4','Flashcards'),element('p',cards.length+' saved cards'),
-   libraryButton('Practice this set',()=>{
-    if(!selectPracticeDeck(current.id)){toast('This set has no saved flashcards.');return}
-    go('cards');
-    document.getElementById('library-browser').open=false;
-    window.startAdaptive?.();
-    document.getElementById('adaptive-practice').scrollIntoView({block:'start'});
-   }));
-  library.append(section);
- }
- for(const [key,title] of [['guide','Study guide'],['notes','Notes']]){
-  if(!current[key])continue;
-  const section=element('section',''),copy=element('div',current[key]);
-  copy.className='study-ai-copy';
-  section.append(element('h4',title),copy,action('Save a notebook copy',()=>{
-   window.addStudyNotebook((current.title+' · '+title).slice(0,60),current[key]);
-   toast(title+' saved in My notebook.');
-  }));
-  library.append(section);
- }
- if(current.problems?.length){
-  const section=element('section',''),list=element('ol','');
-  section.append(element('h4','Practice problems'));
-  for(const problem of current.problems){
-   const item=element('li',''),solution=element('details','');
-   solution.append(element('summary','Show answer and solution'),element('p','Answer · '+problem.answer));
-   if(problem.solution)solution.append(element('p',problem.solution));
-   item.append(element('p',problem.prompt),solution);
-   list.append(item);
-  }
-  section.append(list);library.append(section);
- }
- if(current.sources?.length){
-  const list=element('ul','');
-  for(const source of current.sources){
-   const item=element('li',''),link=element('a',source.title);
-   let url;
-   try{url=new URL(source.url)}catch{continue}
-   if(!['http:','https:'].includes(url.protocol))continue;
-   link.href=url.href;link.target='_blank';link.rel='noopener noreferrer';
-   item.append(link);list.append(item);
-  }
-  if(list.childElementCount)library.append(element('h4','Web sources'),list);
- }
 }
 function escapePattern(value){return value.replace(/[.*+?^$\{\}()|[\]\\]/g,'\\$&')}
 function termPattern(term){return new RegExp('(?<![\\p{L}\\p{N}])'+escapePattern(term)+'(?![\\p{L}\\p{N}])','iu')}
@@ -698,25 +710,28 @@ function vocabularyCards(cards,request){
  }
  return result.filter(Boolean);
 }
-function saveGenerated(data,request){
+function saveGenerated(data,request,options){
+ if(request.outputs.includes('guide')){
+  const recovered=recoverGuide(data.guide,{fallback:guideParts(data.guide).size?undefined:'concept explanations'});
+  const excerpts=recovered.guide?[]:excerptsFrom(request);
+  if(!recovered.guide&&!excerpts.length)throw Error(guideIncomplete);
+  data.guide=recovered.guide||'## Concept explanations\n'+excerpts.join('\n\n');
+  if(recovered.partial){
+   const parts=guideParts(data.guide);
+   if(!parts.has('practice problems')&&!parts.has('answer key')){
+    const source=excerptsFrom(request);
+    if(source.length){
+     data.guide+='\n\n## Practice problems\n1. Explain one key idea from the material in your own words. Include a detail that supports your explanation.'
+      +'\n\n## Answer key\n1. Compare your explanation with this detail from the source: '+source[0];
+    }
+   }
+   data.remarks=[data.remarks,excerpts.length?'Saved a review from your source text.':'Saved the usable parts of the guide. Some sections or answers may be missing.'].filter(Boolean).join(' ');
+  }
+ }
  const normalized=(Array.isArray(data.cards)?data.cards:[]).map(window.StudyCardFormats.tidy).filter(Boolean);
  const cards=request.outputs.includes('cards')?vocabularyCards(normalized,request):normalized;
- const problems=cleanProblems(data.problems),guide=cleanText(data.guide,11000),notes=cleanText(data.notes,9000);
- if(!cards.length&&!guide&&!notes&&!problems.length)throw Error('No usable study materials were generated. Try one output at a time.');
- if(state.cards.length+cards.length>5000)throw Error('Remove some old flashcards before generating this set.');
- const id=crypto.randomUUID(),title=cleanText(data.title,60)||'Study materials';
- const generatedStudy=[...state.generatedStudy,{id,title,guide,notes,problems,
-  remarks:cleanText(data.remarks,2000),sources:Array.isArray(data.sources)?data.sources.slice(0,12):[]}];
- const savedCards=[...state.cards,...cards.map(card=>({...card,sourceDeck:id,sourceTitle:title}))];
- if(new TextEncoder().encode(JSON.stringify({...state,cards:savedCards,generatedStudy})).length>950000){
-  throw Error('Your workspace is almost full. Export a backup and remove older items before saving this draft.');
- }
- state.cards=savedCards;state.generatedStudy=generatedStudy;selectedMaterialId=id;
- save();renderCard();renderMaterials();go('generated-study');
- library?.querySelector('h2')?.scrollIntoView({block:'nearest'});
+ return window.studyMaterials.saveGenerated({...data,cards,problems:cleanProblems(data.problems)},request.outputs,options);
 }
-renderMaterials();
-document.addEventListener('study-tab-change',event=>{if(event.detail.tab==='generated-study')renderMaterials()});
 function showPlan(data,request){
  if(!data.sessions.length){results.append(element('p','No study sessions fit the information supplied.'));return}
  const section=element('section',''),list=element('ul',''),choices=[];
@@ -766,12 +781,23 @@ async function run(event,mode){
  const phase=tracker.querySelector('[data-draft-phase]'),bar=tracker.querySelector('[data-draft-bar]');
  const detail=tracker.querySelector('[data-draft-detail]'),elapsed=tracker.querySelector('[data-draft-elapsed]');
  const started=Date.now();
- let clockTimer;
+ let clockTimer,preview,lastPreview='';
  function updateElapsed(){
   const seconds=Math.floor((Date.now()-started)/1000);
   elapsed.textContent=Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0')+' elapsed';
  }
  function updateProgress(step){
+  if(step.guidePreview?.trim()&&step.guidePreview!==lastPreview){
+   lastPreview=step.guidePreview;
+   if(preview)preview.update(lastPreview,true);
+   else{
+    preview=window.studyMaterials?.previewGuide(lastPreview);
+    if(preview){
+     results.replaceChildren(element('h3','Study guide preview'),preview.element);
+     results.hidden=false;
+    }
+   }
+  }
   tracker.hidden=false;cancel.hidden=false;
   if(clockTimer===undefined){updateElapsed();clockTimer=setInterval(updateElapsed,1000)}
   const label=step.phase+' · '+step.label+' ('+step.index+' of '+step.total+')';
@@ -837,8 +863,15 @@ async function run(event,mode){
    if(!response.ok)throw Error(data.error||'Could not generate a draft.');
   }
   if(mode==='materials'){
-   saveGenerated(data,request);
-   status.textContent='Saved in Study.';
+   const saved=saveGenerated(data,request,{open:!preview});
+   if(preview){
+    preview.update(data.guide,false);
+    const open=element('button','Open saved guide');
+    open.type='button';open.onclick=()=>window.studyMaterials.showGuide(saved[0].id);
+    results.append(open);
+   }
+   status.textContent='Saved in '+({cards:'Flashcards',problems:'Flashcards',guide:'Topic guides',notes:'My notebooks'})[request.outputs[0]]+'.';
+   if(data.remarks)toast(data.remarks);
   }else{
    results.replaceChildren(element('h3',data.title));
    if(data.remarks)results.append(element('p',data.remarks));
@@ -847,7 +880,13 @@ async function run(event,mode){
    status.textContent='Draft ready to review.';
    results.scrollIntoView({block:'nearest'});
   }
- }catch(error){status.textContent=error.message||'Could not generate a draft.'}
+ }catch(error){
+  status.textContent=error.message||'Could not generate a draft.';
+  if(preview){
+   preview.update(lastPreview,false);
+   results.append(element('p','This preview was not saved.'));
+  }
+ }
  finally{
   if(clockTimer!==undefined)clearInterval(clockTimer);
   tracker.hidden=true;cancel.hidden=true;button.disabled=false;provider.disabled=false;delete panel.dataset.busy;
