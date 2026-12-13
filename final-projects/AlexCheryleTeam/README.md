@@ -12,19 +12,19 @@ Existing browser progress is moved into the account on the first successful conn
 
 ## Friends
 
-Open the Friends tab or choose **Your name & Friends** in My account. Save a name or nickname (1–24 characters) to unlock a unique shareable **FR** friend code. Paste a friend's FR code to send a request. Both accounts see the friendship only after the recipient accepts. Requests can be declined or canceled; friendships can be removed, and accounts can be blocked or unblocked.
+Open the Friends tab, then use **Chats**, **Requests**, or **Profile**. Choose **Your profile & Friends** in My account to open Profile directly. Save a name or nickname (1–24 characters) to unlock a unique shareable **FR** friend code. Paste a friend's FR code to send a request. Both accounts see the friendship only after the recipient accepts. Requests can be declined or canceled; friendships can be removed, and accounts can be blocked or unblocked.
 
 FR codes cannot log into an account. Private **SS** login codes are never used for requests or included in friend lists. Social profiles and connections live in separate D1 tables so nickname changes do not overwrite lesson progress. Friends see only nicknames and friend codes.
 
 ## Profile pictures
 
-Open **Friends** or **My account → Your profile & Friends**, save a nickname, then choose an animal picture or upload a photo. Eight animal presets are free. Photos up to 8 MB are center-cropped in the browser to a 320 × 320 JPEG, previewed, and saved only when **Save picture** is selected. Choosing an animal replaces a saved upload.
+Open **Friends → Profile** or **My account → Your profile & Friends**, save a nickname, then choose an animal picture or upload a photo. Eight animal presets are free. Photos up to 8 MB are center-cropped in the browser to a 320 × 320 JPEG, previewed, and saved only when **Save picture** is selected. Choosing an animal replaces a saved upload.
 
 Pictures appear on the account, incoming and outgoing friend requests, friend lists, and chat headers/messages. Uploads live in the private Sites R2 `BUCKET` binding. Authenticated photo reads allow only the owner and pending or accepted connections. Unrelated and blocked accounts cannot retrieve uploaded pictures. Presets are static SVG assets; photos use opaque IDs rather than login codes or external image URLs. Nickname edits and learning saves preserve the profile picture.
 
 ## Friend chats
 
-Choose **Chat** beside an accepted friend to send Mandarin, English, emoji, or other plain-text messages. Chats save on the server and refresh every five seconds while open and visible. Earlier messages load on demand. Messages can contain up to 1,000 characters. Enter inserts a line break; Ctrl/Command + Enter sends. Optional **Convert pinyin** suggestions use the existing course dictionary and never automatically change an English message.
+In **Friends → Chats**, select an accepted friend’s name or picture to send Mandarin, English, emoji, or other plain-text messages. Chats save on the server and refresh every five seconds while open and visible. Earlier messages load on demand. Messages can contain up to 1,000 characters. Enter inserts a line break; Ctrl/Command + Enter sends. Optional **Convert pinyin** suggestions use the existing course dictionary and never automatically change an English message.
 
 Failed sends keep the draft and reuse a message ID on retry to prevent duplicates. Drafts stay only in memory and clear when the account changes. The server authorizes every history request and send against the current accepted friendship; removing or blocking the connection revokes chat access. Reconnecting as friends restores the saved history. Messages are access-controlled server records, not end-to-end encrypted.
 

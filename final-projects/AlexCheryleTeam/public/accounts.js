@@ -26,7 +26,7 @@
   const area=document.getElementById('account-code-area');
   if(meta){area.innerHTML='<label for="my-user-code">Your user code</label><input id="my-user-code" readonly aria-label="Your private user code"><button class="secondary" id="account-copy">Copy code</button>';document.getElementById('my-user-code').value=meta.code;document.getElementById('account-copy').onclick=async()=>{try{await navigator.clipboard.writeText(meta.code);document.getElementById('account-copy').textContent='Copied!'}catch{const input=document.getElementById('my-user-code');input.focus();input.select();document.getElementById('account-login-status').textContent='Select and copy your code.'}}}
   else area.innerHTML='<p>Your progress is currently on this device. Retry saving to get a private user code.</p>';
-  document.getElementById('account-friends').onclick=()=>{d.close();document.querySelector('nav [data-tab="friends"]').click()};
+  document.getElementById('account-friends').onclick=()=>{d.close();window.FriendsSection?.show('profile');document.querySelector('nav [data-tab="friends"]').click()};
   label(status);document.getElementById('account-close').onclick=()=>d.close();
   document.getElementById('account-retry').onclick=async()=>{try{if(!meta){await create();dialog()}else await flush()}catch{label('Could not connect. Your progress stays on this device. Try again when online.')}};
   const restore=document.getElementById('account-restore');restore.hidden=!conflict;
