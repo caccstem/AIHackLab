@@ -1,3 +1,4 @@
+import { friendsApi } from "../lib/friends-server.mjs";
 import { accountApi } from "../lib/accounts-server.mjs";
 import handler from "vinext/server/fetch-handler";
 import { runWithConnectorBinding } from "../lib/connector-context";
@@ -7,6 +8,8 @@ const worker = {
   async fetch(request: Request, env: Cloudflare.Env, ctx: ExecutionContext<{ CONNECTORS?: ConnectorBinding }>) {
     const accountResponse = await accountApi(request, env);
     if(accountResponse)return accountResponse;
+    const friendsResponse = await friendsApi(request, env);
+    if(friendsResponse)return friendsResponse;
     let binding = ctx.props?.CONNECTORS;
     // Local preview emulates the same request-scoped capability. This branch and
     // the auxiliary service binding are absent from production builds.

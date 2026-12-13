@@ -10,10 +10,16 @@ Each new browser automatically receives a private, unique account code. Open **M
 
 Existing browser progress is moved into the account on the first successful connection. Lessons remain usable when the account service is unavailable; device changes are queued for syncing. Conflicting saves are retained on the device and require restoring the latest cloud account. The account dialog can download a device-progress backup.
 
+## Friends
+
+Open the Friends tab or choose **Your name & Friends** in My account. Save a name or nickname (1–24 characters) to unlock a unique shareable **FR** friend code. Paste a friend's FR code to send a request. Both accounts see the friendship only after the recipient accepts. Requests can be declined or canceled; friendships can be removed, and accounts can be blocked or unblocked.
+
+FR codes cannot log into an account. Private **SS** login codes are never used for requests or included in friend lists. Social profiles and connections live in separate D1 tables so nickname changes do not overwrite lesson progress. Friends see only nicknames and friend codes.
+
 ## Development and hosting
 
 The authored browser app lives in `public/`. The Sites Vinext Worker serves it and provides the account API in `lib/accounts-server.mjs`. Cloudflare D1 stores progress by a SHA-256 hash of the private code; raw codes are never stored in the database. Optimistic revisions prevent stale-device overwrites. The Sites hosting manifest retains the existing project and declares the `DB` binding.
 
 Install with the Sites dependency helper, then `npm run build`. Build output lives in `dist/`; do not edit it. `npm start` runs the built Worker locally. Sites applies the committed schema migrations in `drizzle/` at deployment. For local D1, apply the pending migration using the Sites starter commands.
 
-Run checks with `node tests/accounts.test.mjs`, `node tests/streak-goals.test.cjs`, `node tests/required-checkpoints.test.cjs`, and `node tests/pinyin-input.test.cjs` (Node 24 for the SQLite account tests).
+Run checks with `node tests/friends.test.mjs`, `node tests/accounts.test.mjs`, `node tests/streak-goals.test.cjs`, `node tests/required-checkpoints.test.cjs`, and `node tests/pinyin-input.test.cjs` (Node 24 for the SQLite account tests).

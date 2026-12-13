@@ -44,3 +44,10 @@ export async function accountApi(request,env){
  }catch(error){return reply({error:error instanceof SyntaxError?'Invalid request.':'Could not reach account storage. Your device progress is safe.'},error instanceof SyntaxError?400:503)}
 }
 async function digest(code){return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(code.toUpperCase()))),b=>b.toString(16).padStart(2,'0')).join('')}
+// Authenticate social operations without exposing account progress or private hashes.
+export async function accountIdentity(request,env){
+ const code=(request.headers.get('X-SmallSteps-Code')||'').trim().toUpperCase();
+ if(!/^SS-(?:[0-9A-F]{8}-){5}[0-9A-F]{8}$/.test(code))return null;
+ const hash=await digest(code);
+ return await env.DB.prepare('SELECT 1 AS present FROM accounts WHERE code_hash=?').bind(hash).first()?hash:null;
+}
