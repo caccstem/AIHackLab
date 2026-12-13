@@ -16,6 +16,12 @@ Open the Friends tab or choose **Your name & Friends** in My account. Save a nam
 
 FR codes cannot log into an account. Private **SS** login codes are never used for requests or included in friend lists. Social profiles and connections live in separate D1 tables so nickname changes do not overwrite lesson progress. Friends see only nicknames and friend codes.
 
+## Profile pictures
+
+Open **Friends** or **My account → Your profile & Friends**, save a nickname, then choose an animal picture or upload a photo. Eight animal presets are free. Photos up to 8 MB are center-cropped in the browser to a 320 × 320 JPEG, previewed, and saved only when **Save picture** is selected. Choosing an animal replaces a saved upload.
+
+Pictures appear on the account, incoming and outgoing friend requests, friend lists, and chat headers/messages. Uploads live in the private Sites R2 `BUCKET` binding. Authenticated photo reads allow only the owner and pending or accepted connections. Unrelated and blocked accounts cannot retrieve uploaded pictures. Presets are static SVG assets; photos use opaque IDs rather than login codes or external image URLs. Nickname edits and learning saves preserve the profile picture.
+
 ## Friend chats
 
 Choose **Chat** beside an accepted friend to send Mandarin, English, emoji, or other plain-text messages. Chats save on the server and refresh every five seconds while open and visible. Earlier messages load on demand. Messages can contain up to 1,000 characters. Enter inserts a line break; Ctrl/Command + Enter sends. Optional **Convert pinyin** suggestions use the existing course dictionary and never automatically change an English message.
@@ -28,4 +34,4 @@ The authored browser app lives in `public/`. The Sites Vinext Worker serves it a
 
 Install with the Sites dependency helper, then `npm run build`. Build output lives in `dist/`; do not edit it. `npm start` runs the built Worker locally. Sites applies the committed schema migrations in `drizzle/` at deployment. For local D1, apply the pending migration using the Sites starter commands.
 
-Run checks with `node tests/chat.test.mjs`, `node tests/friends.test.mjs`, `node tests/accounts.test.mjs`, `node tests/streak-goals.test.cjs`, `node tests/required-checkpoints.test.cjs`, and `node tests/pinyin-input.test.cjs` (Node 24 for the SQLite account tests).
+Run checks with `node tests/profile-pictures.test.mjs`, `node tests/chat.test.mjs`, `node tests/friends.test.mjs`, `node tests/accounts.test.mjs`, `node tests/streak-goals.test.cjs`, `node tests/required-checkpoints.test.cjs`, and `node tests/pinyin-input.test.cjs` (Node 24 for the SQLite account tests).

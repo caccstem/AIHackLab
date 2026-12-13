@@ -17,12 +17,12 @@ export async function chatApi(request,env){
   const input=request.method==='GET'?url.searchParams.get('friendCode'):payload?.friendCode;
   const friendCode=typeof input==='string'?input.trim().toUpperCase():'';
   if(!/^FR-(?:[A-F0-9]{6}-){3}[A-F0-9]{6}$/.test(friendCode))return reply({error:'Choose an accepted friend to open a chat.'},400);
-  const person=await env.DB.prepare('SELECT account_hash,nickname FROM profiles WHERE friend_code=?').bind(friendCode).first();
+  const person=await env.DB.prepare('SELECT account_hash,nickname,picture FROM profiles WHERE friend_code=?').bind(friendCode).first();
   if(!person||person.account_hash===hash)return reply({error:'Chat is available only between accepted friends.'},403);
   const pair=[hash,person.account_hash].sort().join(':');
   const friendship=await env.DB.prepare("SELECT pair_key FROM friendships WHERE pair_key=? AND status='accepted'").bind(pair).first();
   if(!friendship)return reply({error:'Chat is available only between accepted friends. This connection may have been removed or blocked.'},403);
-  const friend={nickname:person.nickname,friendCode};
+  const friend={nickname:person.nickname,friendCode,picture:person.picture||'preset:cat'};
   if(request.method==='GET'||historyPath){
    const before=request.method==='GET'?url.searchParams.get('before'):(payload.before==null?null:String(payload.before)),after=request.method==='GET'?url.searchParams.get('after'):(payload.after==null?null:String(payload.after));
    if((before!==null&&after!==null)||[before,after].some((n,i)=>n!==null&&(!/^\d+$/.test(n)||!Number.isSafeInteger(Number(n))||Number(n)<(i===0?1:0))))return reply({error:'Invalid message page.'},400);

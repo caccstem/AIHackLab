@@ -5,7 +5,7 @@ import vm from 'node:vm';
 import { accountApi } from '../lib/accounts-server.mjs';
 import { friendsApi } from '../lib/friends-server.mjs';
 const sqlite=new DatabaseSync(':memory:');
-for(const file of ['0000_clammy_lord_tyger.sql','0001_curved_luckman.sql'])sqlite.exec(fs.readFileSync(new URL('../drizzle/'+file,import.meta.url),'utf8').replaceAll('--> statement-breakpoint',''));
+for(const file of fs.readdirSync(new URL('../drizzle/',import.meta.url)).filter(name=>name.endsWith('.sql')).sort())sqlite.exec(fs.readFileSync(new URL('../drizzle/'+file,import.meta.url),'utf8').replaceAll('--> statement-breakpoint',''));
 const DB={prepare(sql){return {bind(...args){return {async first(){return sqlite.prepare(sql).get(...args)},async all(){return {results:sqlite.prepare(sql).all(...args)}},async run(){return {meta:{changes:Number(sqlite.prepare(sql).run(...args).changes)}}}}}}}};
 async function request(code,path,method='GET',body){const request=new Request('https://test.local'+path,{method,headers:{...(code?{'X-SmallSteps-Code':code}:{}),...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})});const response=await accountApi(request,{DB})||await friendsApi(request,{DB});return {status:response.status,...await response.json()}}
 const create=async()=> (await request(null,'/api/accounts','POST',{data:{xp:20,points:5}})).code;

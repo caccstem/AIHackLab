@@ -1,6 +1,6 @@
 import { accountIdentity } from './accounts-server.mjs';
 const reply=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:{'Content-Type':'application/json','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
-const publicProfile=p=>p?{nickname:p.nickname,friendCode:p.friend_code}:null;
+const publicProfile=p=>p?{nickname:p.nickname,friendCode:p.friend_code,picture:p.picture||'preset:cat'}:null;
 export async function friendsApi(request,env){
  const path=new URL(request.url).pathname;
  if(!['/api/social/profile','/api/social/friends'].includes(path))return null;
@@ -14,7 +14,7 @@ export async function friendsApi(request,env){
  }
  try{
   const hash=await accountIdentity(request,env);if(!hash)return reply({error:'Open a saved account before using Friends.'},401);
-  let profile=await env.DB.prepare('SELECT nickname,friend_code FROM profiles WHERE account_hash=?').bind(hash).first();
+  let profile=await env.DB.prepare('SELECT nickname,friend_code,picture FROM profiles WHERE account_hash=?').bind(hash).first();
   if(path==='/api/social/profile'){
    if(method==='GET')return reply({profile:publicProfile(profile)});
    if(method!=='PUT')return reply({error:'Method not allowed.'},405);
@@ -28,12 +28,12 @@ export async function friendsApi(request,env){
     for(let attempt=0;attempt<3;attempt++){
      const friendCode='FR-'+Array.from(crypto.getRandomValues(new Uint8Array(12)),b=>b.toString(16).padStart(2,'0')).join('').toUpperCase().match(/.{6}/g).join('-');
      await env.DB.prepare('INSERT OR IGNORE INTO profiles (account_hash,friend_code,nickname) VALUES (?,?,?)').bind(hash,friendCode,nickname).run();
-     profile=await env.DB.prepare('SELECT nickname,friend_code FROM profiles WHERE account_hash=?').bind(hash).first();
+     profile=await env.DB.prepare('SELECT nickname,friend_code,picture FROM profiles WHERE account_hash=?').bind(hash).first();
      if(profile)break;
     }
     if(!profile)return reply({error:'Please try saving your nickname again.'},503);
    }
-   profile=await env.DB.prepare('SELECT nickname,friend_code FROM profiles WHERE account_hash=?').bind(hash).first();
+   profile=await env.DB.prepare('SELECT nickname,friend_code,picture FROM profiles WHERE account_hash=?').bind(hash).first();
    return reply({profile:publicProfile(profile)});
   }
   if(!profile)return reply({error:'Choose a name or nickname before making friends.'},403);
@@ -68,7 +68,7 @@ export async function friendsApi(request,env){
  }catch(error){return reply({error:error instanceof SyntaxError?'Invalid request.':'Could not update Friends. Please try again.'},error instanceof SyntaxError?400:503)}
 }
 async function list(db,hash,profile){
- const {results}=await db.prepare('SELECT f.status,f.sender_hash,p.nickname,p.friend_code FROM friendships f JOIN profiles p ON p.account_hash=CASE WHEN f.low_hash=? THEN f.high_hash ELSE f.low_hash END WHERE f.low_hash=? OR f.high_hash=? ORDER BY f.created_at DESC').bind(hash,hash,hash).all();
+ const {results}=await db.prepare('SELECT f.status,f.sender_hash,p.nickname,p.friend_code,p.picture FROM friendships f JOIN profiles p ON p.account_hash=CASE WHEN f.low_hash=? THEN f.high_hash ELSE f.low_hash END WHERE f.low_hash=? OR f.high_hash=? ORDER BY f.created_at DESC').bind(hash,hash,hash).all();
  const data={profile:publicProfile(profile),friends:[],incoming:[],outgoing:[],blocked:[]};
  for(const row of results){const person=publicProfile(row);if(row.status==='accepted')data.friends.push(person);else if(row.status==='pending')data[row.sender_hash===hash?'outgoing':'incoming'].push(person);else if(row.status==='blocked'&&row.sender_hash===hash)data.blocked.push(person)}
  return data;

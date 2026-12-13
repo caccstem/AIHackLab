@@ -4,7 +4,8 @@ export const profiles=sqliteTable('profiles',{
  accountHash:text('account_hash').primaryKey().references(()=>accounts.codeHash,{onDelete:'cascade'}),
  friendCode:text('friend_code').notNull().unique(),
  nickname:text('nickname').notNull(),
-});
+ picture:text('picture').notNull().default('preset:cat'),
+},table=>[index('profiles_picture_index').on(table.picture)]);
 export const friendships=sqliteTable('friendships',{
  pairKey:text('pair_key').primaryKey(),
  lowHash:text('low_hash').notNull().references(()=>accounts.codeHash,{onDelete:'cascade'}),

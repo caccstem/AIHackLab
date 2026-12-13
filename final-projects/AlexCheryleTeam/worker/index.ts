@@ -1,3 +1,4 @@
+import { pictureApi } from "../lib/profile-pictures-server.mjs";
 import { chatApi } from "../lib/chat-server.mjs";
 import { friendsApi } from "../lib/friends-server.mjs";
 import { accountApi } from "../lib/accounts-server.mjs";
@@ -13,6 +14,8 @@ const worker = {
     if(friendsResponse)return friendsResponse;
     const chatResponse = await chatApi(request, env);
     if(chatResponse)return chatResponse;
+    const pictureResponse = await pictureApi(request, env);
+    if(pictureResponse)return pictureResponse;
     let binding = ctx.props?.CONNECTORS;
     // Local preview emulates the same request-scoped capability. This branch and
     // the auxiliary service binding are absent from production builds.
