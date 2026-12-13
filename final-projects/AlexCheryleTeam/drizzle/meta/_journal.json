@@ -15,6 +15,13 @@
       "when": 1797192314816,
       "tag": "0001_curved_luckman",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1797192965247,
+      "tag": "0002_mighty_shadowcat",
+      "breakpoints": true
     }
   ]
 }

@@ -1,3 +1,4 @@
+import { chatApi } from "../lib/chat-server.mjs";
 import { friendsApi } from "../lib/friends-server.mjs";
 import { accountApi } from "../lib/accounts-server.mjs";
 import handler from "vinext/server/fetch-handler";
@@ -10,6 +11,8 @@ const worker = {
     if(accountResponse)return accountResponse;
     const friendsResponse = await friendsApi(request, env);
     if(friendsResponse)return friendsResponse;
+    const chatResponse = await chatApi(request, env);
+    if(chatResponse)return chatResponse;
     let binding = ctx.props?.CONNECTORS;
     // Local preview emulates the same request-scoped capability. This branch and
     // the auxiliary service binding are absent from production builds.

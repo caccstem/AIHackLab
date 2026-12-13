@@ -16,10 +16,16 @@ Open the Friends tab or choose **Your name & Friends** in My account. Save a nam
 
 FR codes cannot log into an account. Private **SS** login codes are never used for requests or included in friend lists. Social profiles and connections live in separate D1 tables so nickname changes do not overwrite lesson progress. Friends see only nicknames and friend codes.
 
+## Friend chats
+
+Choose **Chat** beside an accepted friend to send Mandarin, English, emoji, or other plain-text messages. Chats save on the server and refresh every five seconds while open and visible. Earlier messages load on demand. Messages can contain up to 1,000 characters. Enter inserts a line break; Ctrl/Command + Enter sends. Optional **Convert pinyin** suggestions use the existing course dictionary and never automatically change an English message.
+
+Failed sends keep the draft and reuse a message ID on retry to prevent duplicates. Drafts stay only in memory and clear when the account changes. The server authorizes every history request and send against the current accepted friendship; removing or blocking the connection revokes chat access. Reconnecting as friends restores the saved history. Messages are access-controlled server records, not end-to-end encrypted.
+
 ## Development and hosting
 
 The authored browser app lives in `public/`. The Sites Vinext Worker serves it and provides the account API in `lib/accounts-server.mjs`. Cloudflare D1 stores progress by a SHA-256 hash of the private code; raw codes are never stored in the database. Optimistic revisions prevent stale-device overwrites. The Sites hosting manifest retains the existing project and declares the `DB` binding.
 
 Install with the Sites dependency helper, then `npm run build`. Build output lives in `dist/`; do not edit it. `npm start` runs the built Worker locally. Sites applies the committed schema migrations in `drizzle/` at deployment. For local D1, apply the pending migration using the Sites starter commands.
 
-Run checks with `node tests/friends.test.mjs`, `node tests/accounts.test.mjs`, `node tests/streak-goals.test.cjs`, `node tests/required-checkpoints.test.cjs`, and `node tests/pinyin-input.test.cjs` (Node 24 for the SQLite account tests).
+Run checks with `node tests/chat.test.mjs`, `node tests/friends.test.mjs`, `node tests/accounts.test.mjs`, `node tests/streak-goals.test.cjs`, `node tests/required-checkpoints.test.cjs`, and `node tests/pinyin-input.test.cjs` (Node 24 for the SQLite account tests).
