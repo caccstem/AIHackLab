@@ -57,8 +57,18 @@ async function search(selector,value){
   input.dispatchEvent(new Event('input',{bubbles:true}));
  });
 }
+async function selectCategory(label,value){
+ const select=document.querySelector(`select[aria-label="${label}"]`);
+ assert.deepEqual([...select.options].map(option=>option.value),['',...data.creativeTabs.map(tab=>tab.id)]);
+ await act(async()=>{
+  select.value=value;
+  select.dispatchEvent(new Event('change',{bubbles:true}));
+ });
+}
 try{
  await withTarget('crafting_table');
+ assert.equal(document.querySelectorAll('.inventory-grid .slot').length,9);
+ assert.ok(exact('Reveal answer'));
  assert.deepEqual([...document.querySelectorAll('.mode-tabs button')].map(e=>e.textContent),['Learn Mode','Review Mode','Game Mode']);
  assert.equal(document.querySelector('.food-inventory'),null);
  noClues();
@@ -66,6 +76,9 @@ try{
  assert.match(grid(0).getAttribute('aria-label'),/× 1/);
  assert.equal(grid(0).querySelector('.qty'),null);
  await pressSlot(grid(0),true);assert.equal(grid(0).querySelector('.qty').textContent,'2');
+ await pressSlot(inv(1),true);
+ assert.equal(inv(1).querySelector('.qty'),null);
+ assert.match(inv(1).getAttribute('aria-label'),/× 1/);
  await click(button('Clear grid'));
  await click(exact('Check Recipe'));
  assert.equal(saved().progress.crafting_table.requiredReviews,5);
@@ -121,16 +134,23 @@ try{
  assert.equal(saved().completedQuestions,20);checks++;
 
  await mount({...emptySaved(),difficulty:'hard'});
+ await selectCategory('Creative inventory category','building_blocks');
  await search('[aria-label="Search creative inventory"]','Iron Ingot');
+ assert.equal(document.querySelectorAll('.creative-items button').length,0);
+ await selectCategory('Creative inventory category','ingredients');
  assert.ok([...document.querySelectorAll('.creative-items button')].some(e=>e.title==='Iron Ingot'));
  assert.deepEqual([...document.querySelectorAll('.inventory-panel h4')].map(e=>e.textContent),['Ingredients']);
  await click(exact('Recipe Book ↗'));
+ await selectCategory('Recipe Book category','ingredients');
+ assert.deepEqual([...document.querySelectorAll('.book .catalog-section h3')].map(e=>e.textContent),['Ingredients']);
+ await selectCategory('Recipe Book category','');
  await search('[aria-label="Search recipes"]','Blast Furnace');
  assert.ok([...document.querySelectorAll('.reference-card summary small')].some(e=>e.textContent==='Blast Furnace'));
  assert.equal(document.querySelectorAll('.vocabulary-list>div').length,11);
  assert.ok(document.querySelector('.book').textContent.includes('26.3'));checks++;
 
  await mount();await withTarget('cookie','Game');
+ assert.equal(exact('Reveal answer'),undefined);
  noClues();await fillEasy();
  const check=exact('Check Recipe');
  await act(async()=>{check.click();check.click();});
