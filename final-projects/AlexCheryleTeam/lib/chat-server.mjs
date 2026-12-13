@@ -2,9 +2,9 @@ import { accountIdentity } from './accounts-server.mjs';
 const reply=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:{'Content-Type':'application/json','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
 const visible=(row,hash)=>({id:row.id,body:row.body,createdAt:row.created_at,mine:row.sender_hash===hash});
 export async function chatApi(request,env){
- const url=new URL(request.url);if(url.pathname!=='/api/social/messages')return null;
+ const url=new URL(request.url),historyPath=url.pathname==='/api/social/chat-history';if(url.pathname!=='/api/social/messages'&&!historyPath)return null;
  if(!env.DB)return reply({error:'Chat is temporarily unavailable. Try again shortly.'},503);
- if(!['GET','POST'].includes(request.method))return reply({error:'Method not allowed.'},405);
+ if(!['GET','POST'].includes(request.method)||(historyPath&&request.method!=='POST'))return reply({error:'Method not allowed.'},405);
  if(request.method==='POST'){
   if(request.headers.get('Origin')&&request.headers.get('Origin')!==url.origin)return reply({error:'Request not allowed.'},403);
   if(!request.headers.get('Content-Type')?.startsWith('application/json'))return reply({error:'JSON required.'},415);
@@ -23,8 +23,8 @@ export async function chatApi(request,env){
   const friendship=await env.DB.prepare("SELECT pair_key FROM friendships WHERE pair_key=? AND status='accepted'").bind(pair).first();
   if(!friendship)return reply({error:'Chat is available only between accepted friends. This connection may have been removed or blocked.'},403);
   const friend={nickname:person.nickname,friendCode};
-  if(request.method==='GET'){
-   const before=url.searchParams.get('before'),after=url.searchParams.get('after');
+  if(request.method==='GET'||historyPath){
+   const before=request.method==='GET'?url.searchParams.get('before'):(payload.before==null?null:String(payload.before)),after=request.method==='GET'?url.searchParams.get('after'):(payload.after==null?null:String(payload.after));
    if((before!==null&&after!==null)||[before,after].some((n,i)=>n!==null&&(!/^\d+$/.test(n)||!Number.isSafeInteger(Number(n))||Number(n)<(i===0?1:0))))return reply({error:'Invalid message page.'},400);
    const clause=before!==null?' AND m.id<?':after!==null?' AND m.id>?':'';
    const query="SELECT m.id,m.body,m.sender_hash,m.created_at FROM messages m JOIN friendships f ON f.pair_key=m.pair_key AND f.status='accepted' WHERE m.pair_key=?"+clause+' ORDER BY m.id '+(after!==null?'ASC':'DESC')+' LIMIT 51';

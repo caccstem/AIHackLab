@@ -2,7 +2,7 @@
 (()=>{
  const escape=value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const drafts=new Map();let current=null;
- const api=(method,data)=>window.AccountStore.social('/api/social/messages'+(method==='GET'?'?'+new URLSearchParams(data):''),method,method==='GET'?undefined:data);
+ const api=(method,data)=>window.AccountStore.social(method==='GET'?'/api/social/chat-history':'/api/social/messages','POST',data);
  function active(s){return current===s&&s.dialog.open}
  function notice(s,text){if(active(s))s.status.textContent=text}
  function saveDraft(s){drafts.set(s.friend.friendCode,{text:s.input.value,clientId:s.clientId})}

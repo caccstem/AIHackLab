@@ -12,7 +12,7 @@ async function request(code,path,method='GET',body){const req=new Request('https
 const create=async nickname=>{const {code}=await request(null,'/api/accounts','POST',{data:{xp:100}});const {profile}=await request(code,'/api/social/profile','PUT',{nickname});return {code,...profile}};
 const [a,b,c]=await Promise.all([create('Mochi'),create('小猫'),create('Sky')]);
 const connect=async(a,b)=>{await request(a.code,'/api/social/friends','POST',{action:'send',friendCode:b.friendCode});await request(b.code,'/api/social/friends','POST',{action:'accept',friendCode:a.friendCode})};
-const list=(viewer,friend,params={})=>request(viewer?.code,'/api/social/messages?'+new URLSearchParams({friendCode:friend.friendCode,...params}));
+const list=(viewer,friend,params={})=>request(viewer?.code,'/api/social/chat-history','POST',{friendCode:friend.friendCode,...params});
 const send=(viewer,friend,body,clientId=crypto.randomUUID())=>request(viewer.code,'/api/social/messages','POST',{friendCode:friend.friendCode,body,clientId,senderHash:'spoofed'});
 assert.equal((await list(null,b)).status,401);assert.equal((await list(a,b)).status,403);assert.equal((await send(a,b,'Hello')).status,403);
 await request(a.code,'/api/social/friends','POST',{action:'send',friendCode:b.friendCode});assert.equal((await list(a,b)).status,403);
