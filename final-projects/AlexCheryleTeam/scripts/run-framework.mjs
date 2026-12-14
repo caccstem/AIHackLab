@@ -6,6 +6,7 @@ import { readExecutionProfile } from "./execution-profile.mjs";
 const [command, ...args] = process.argv.slice(2);
 if (!["dev", "build"].includes(command)) throw new Error("Expected dev or build.");
 writeFileSync(new URL("../lib/site-html.ts",import.meta.url), "export default "+JSON.stringify(readFileSync(new URL("../public/index.html",import.meta.url),"utf8"))+";\n");
+await import("./sync-competition-course.mjs");
 const managedLinux = readExecutionProfile() === "managed-linux";
 
 if (managedLinux && command === "build") {

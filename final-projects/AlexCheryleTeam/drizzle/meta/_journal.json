@@ -29,6 +29,13 @@
       "when": 1797193755663,
       "tag": "0003_smooth_wonder_man",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1797194776034,
+      "tag": "0004_stale_solo",
+      "breakpoints": true
     }
   ]
 }

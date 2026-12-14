@@ -12,9 +12,17 @@ Existing browser progress is moved into the account on the first successful conn
 
 ## Friends
 
-Open the Friends tab, then use **Chats**, **Requests**, or **Profile**. Choose **Your profile & Friends** in My account to open Profile directly. Save a name or nickname (1–24 characters) to unlock a unique shareable **FR** friend code. Paste a friend's FR code to send a request. Both accounts see the friendship only after the recipient accepts. Requests can be declined or canceled; friendships can be removed, and accounts can be blocked or unblocked.
+Open the Friends tab, then use **Chats**, **Requests**, **Compete**, or **Profile**. Choose **Your profile & Friends** in My account to open Profile directly. Save a name or nickname (1–24 characters) to unlock a unique shareable **FR** friend code. Paste a friend's FR code to send a request. Both accounts see the friendship only after the recipient accepts. Requests can be declined or canceled; friendships can be removed, and accounts can be blocked or unblocked.
 
 FR codes cannot log into an account. Private **SS** login codes are never used for requests or included in friend lists. Social profiles and connections live in separate D1 tables so nickname changes do not overwrite lesson progress. Friends see only nicknames and friend codes.
+
+## Friend competitions
+
+In **Friends → Compete**, choose an accepted friend and a lesson to send a challenge. After the recipient accepts, each player can take the same 10-question mini test when ready. Questions mix meanings, pinyin, and Chinese characters from that lesson. Each question allows 20 seconds and earns 100 match points for a correct answer plus up to 50 for speed; wrong or late answers earn zero.
+
+Questions, timers, answers, and scores are stored and checked on the server. Reopening a question does not restart its deadline, and retrying a submission does not add points twice. Closing a test keeps progress but does not pause the current question. Final opponent scores appear after both players finish. Higher match points win; ties compare correct answers, then total response time. Match points are separate from avatar-store points and do not change vocabulary mastery, lesson completion, or streaks.
+
+Pending challenges can be accepted, declined, or canceled. One unfinished challenge per friend pair is allowed, with up to 20 invitations per day. Unfinished challenges expire after seven days. Removing or blocking a friend revokes competition access. The Compete section shows the 20 most recent challenges. Course data is synchronized from the authored lesson content during builds; existing challenges keep their question snapshot.
 
 ## Profile pictures
 
@@ -34,4 +42,4 @@ The authored browser app lives in `public/`. The Sites Vinext Worker serves it a
 
 Install with the Sites dependency helper, then `npm run build`. Build output lives in `dist/`; do not edit it. `npm start` runs the built Worker locally. Sites applies the committed schema migrations in `drizzle/` at deployment. For local D1, apply the pending migration using the Sites starter commands.
 
-Run checks with `node tests/profile-pictures.test.mjs`, `node tests/chat.test.mjs`, `node tests/friends.test.mjs`, `node tests/accounts.test.mjs`, `node tests/streak-goals.test.cjs`, `node tests/required-checkpoints.test.cjs`, and `node tests/pinyin-input.test.cjs` (Node 24 for the SQLite account tests).
+Run checks with `node tests/competitions.test.mjs`, `node tests/profile-pictures.test.mjs`, `node tests/chat.test.mjs`, `node tests/friends.test.mjs`, `node tests/accounts.test.mjs`, `node tests/streak-goals.test.cjs`, `node tests/required-checkpoints.test.cjs`, and `node tests/pinyin-input.test.cjs` (Node 24 for the SQLite account tests).

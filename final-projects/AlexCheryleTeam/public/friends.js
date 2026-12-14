@@ -1,7 +1,7 @@
 /* Friends use shareable FR codes; private SS account codes never enter this UI. */
 (()=>{
  const escape=value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
- const sections=['chats','requests','profile'];let selectedSection='chats',showCurrent=null;
+ const sections=['chats','requests','compete','profile'];let selectedSection='chats',showCurrent=null;
  window.FriendsSection={show(section){if(!sections.includes(section))return;selectedSection=section;showCurrent?.(section)},async render(root){
   let data=null,working=false;
   const active=()=>document.getElementById('friends-root')===root;
@@ -9,7 +9,7 @@
   function message(text){if(active())root.querySelector('#friends-status').textContent=text}
   function show(section){if(!active()||working||!sections.includes(section)||(!data?.profile&&section!=='profile'))return;selectedSection=section;draw();message('')}
   showCurrent=show;
-  function shell(){root.innerHTML='<div class="welcome"><div><p class="eyebrow">LEARN TOGETHER</p><h1>Friends</h1><p>A little encouragement for your Mandarin journey.</p></div><button class="secondary" id="friends-refresh">Refresh</button></div><div class="friends-sections" role="group" aria-label="Friends sections"><button type="button" data-friends-section="chats" aria-controls="friends-body" aria-pressed="true">Chats</button><button type="button" data-friends-section="requests" aria-controls="friends-body" aria-pressed="false">Requests</button><button type="button" data-friends-section="profile" aria-controls="friends-body" aria-pressed="false">Profile</button></div><p id="friends-status" role="status" aria-live="polite"></p><div id="friends-body"></div>';root.querySelector('#friends-refresh').onclick=load;root.querySelectorAll('[data-friends-section]').forEach(button=>button.onclick=()=>show(button.dataset.friendsSection))}
+  function shell(){root.innerHTML='<div class="welcome"><div><p class="eyebrow">LEARN TOGETHER</p><h1>Friends</h1><p>A little encouragement for your Mandarin journey.</p></div><button class="secondary" id="friends-refresh">Refresh</button></div><div class="friends-sections" role="group" aria-label="Friends sections"><button type="button" data-friends-section="chats" aria-controls="friends-body" aria-pressed="true">Chats</button><button type="button" data-friends-section="requests" aria-controls="friends-body" aria-pressed="false">Requests</button><button type="button" data-friends-section="compete" aria-controls="friends-body" aria-pressed="false">Compete</button><button type="button" data-friends-section="profile" aria-controls="friends-body" aria-pressed="false">Profile</button></div><p id="friends-status" role="status" aria-live="polite"></p><div id="friends-body"></div>';root.querySelector('#friends-refresh').onclick=load;root.querySelectorAll('[data-friends-section]').forEach(button=>button.onclick=()=>show(button.dataset.friendsSection))}
   function portrait(person){return window.ProfilePictures?window.ProfilePictures.markup(person):'<span class="friend-initial" aria-hidden="true">'+escape([...person.nickname][0])+'</span>'}
   function buttons(person,actions){return actions.map(([action,label])=>'<button type="button" class="secondary" data-friend-action="'+action+'" data-friend-code="'+escape(person.friendCode)+'" aria-label="'+label+' '+escape(person.nickname)+'">'+label+'</button>').join('')}
   function cards(people,actions,empty){if(!people.length)return '<p class="friends-empty">'+empty+'</p>';return '<ul class="friend-list">'+people.map(person=>'<li>'+portrait(person)+'<div class="friend-person"><b>'+escape(person.nickname)+'</b><small>'+escape(person.friendCode)+'</small></div><div class="friend-actions">'+buttons(person,actions)+'</div></li>').join('')+'</ul>'}
@@ -20,18 +20,19 @@
   function draw(){
    if(!active())return;const body=root.querySelector('#friends-body'),profile=data?.profile;if(!profile)selectedSection='profile';
    root.querySelectorAll('[data-friends-section]').forEach(button=>{button.disabled=!profile&&button.dataset.friendsSection!=='profile';button.setAttribute('aria-pressed',String(button.dataset.friendsSection===selectedSection));button.textContent=button.dataset.friendsSection==='requests'&&profile?'Requests'+(data.incoming.length?' ('+data.incoming.length+')':''):button.dataset.friendsSection.charAt(0).toUpperCase()+button.dataset.friendsSection.slice(1)});
-   body.innerHTML=selectedSection==='profile'?profileMarkup(profile):selectedSection==='requests'?requestsMarkup():chatsMarkup();
+   body.innerHTML=selectedSection==='profile'?profileMarkup(profile):selectedSection==='requests'?requestsMarkup():selectedSection==='compete'?'<div id="friend-competitions-root"></div>':chatsMarkup();
    if(profile)window.ProfilePictures?.setSelf(profile);
    if(selectedSection==='profile'){
     root.querySelector('#friend-nickname').value=profile?.nickname||'';
     root.querySelector('#friend-name-form').onsubmit=async event=>{event.preventDefault();if(working)return;working=true;const button=event.target.querySelector('button');button.disabled=true;message('Saving your name…');try{const result=await request('profile','PUT',{nickname:root.querySelector('#friend-nickname').value});if(!active())return;data={...data,profile:result.profile};await load();message('Your name is saved. Open Requests to add friends.')}catch(error){message(error.message)}finally{working=false;if(active())button.disabled=false}};
     if(profile)window.ProfilePictures?.editor(root.querySelector('#profile-picture-editor'),profile,async saved=>{if(!active())return;data.profile=saved;draw();message('Profile picture saved!')});
    }
-   if(profile&&selectedSection!=='chats'){
+   if(profile&&['profile','requests'].includes(selectedSection)){
     root.querySelector('#share-friend-code').value=profile.friendCode;
     root.querySelector('#copy-friend-code').onclick=async()=>{try{await navigator.clipboard.writeText(profile.friendCode);message('Friend code copied.')}catch{const input=root.querySelector('#share-friend-code');input.focus();input.select();message('Select and copy your friend code.')}};
    }
    if(profile&&selectedSection==='requests')root.querySelector('#friend-request-form').onsubmit=event=>{event.preventDefault();action('send',root.querySelector('#friend-code').value)};
+   if(profile&&selectedSection==='compete')window.FriendCompetitions.render(root.querySelector('#friend-competitions-root'),{friends:data.friends,onRequests:()=>show('requests')});
    root.querySelectorAll('[data-open-friend-chat]').forEach(button=>button.onclick=()=>{if(!active()||working)return;const friend=data.friends.find(person=>person.friendCode===button.dataset.openFriendChat);if(friend)window.FriendChat.open(friend,{onBlocked:load})});
    root.querySelectorAll('[data-friend-action]').forEach(button=>button.onclick=()=>action(button.dataset.friendAction,button.dataset.friendCode));
    root.querySelectorAll('[data-friends-go]').forEach(button=>button.onclick=()=>show(button.dataset.friendsGo));

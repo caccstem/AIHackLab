@@ -41,7 +41,7 @@ await action(b,'unblock',ap.friendCode);assert.equal((await action(a,'send',bp.f
 const cross=await friendsApi(new Request('https://test.local/api/social/profile',{method:'PUT',headers:{'X-SmallSteps-Code':a,Origin:'https://other.local','Content-Type':'application/json'},body:'{"nickname":"Bad"}'}),{DB});assert.equal(cross.status,403);
 // Exercise the actual front-end state transitions with server-backed responses.
 const els=new Map();const element=id=>{if(!els.has(id))els.set(id,{textContent:'',value:'',innerHTML:'',disabled:false,setAttribute(key,value){this[key]=value},insertAdjacentHTML(_,html){this.innerHTML+=html},focus(){},select(){},querySelector(){return {disabled:false}}});return els.get(id)};
-const sectionButtons=['chats','requests','profile'].map(section=>Object.assign(element('section-'+section),{dataset:{friendsSection:section}}));
+const sectionButtons=['chats','requests','compete','profile'].map(section=>Object.assign(element('section-'+section),{dataset:{friendsSection:section}}));
 const root={innerHTML:'',querySelector:selector=>element(selector),querySelectorAll(selector){
  const html=element('#friends-body').innerHTML;
  if(selector==='[data-friends-section]')return sectionButtons;
@@ -50,8 +50,8 @@ const root={innerHTML:'',querySelector:selector=>element(selector),querySelector
  if(selector==='[data-friends-go]')return [...html.matchAll(/data-friends-go="([^"]+)"/g)].map(m=>Object.assign(element('go-'+m[1]),{dataset:{friendsGo:m[1]}}));
  if(selector==='button')return sectionButtons.concat(this.querySelectorAll('[data-open-friend-chat]'),this.querySelectorAll('[data-friend-action]'));return [];
  },insertAdjacentHTML(_,html){this.innerHTML+=html}};
-let uiAccount=c,openedChat=null;
-const ctx={window:{FriendChat:{open(friend,options){openedChat={friend,options}}},AccountStore:{social:(path,method,body)=>request(uiAccount,path,method,body).then(result=>{if(result.status>=400)throw new Error(result.error);return result})}},document:{getElementById:id=>id==='friends-root'?root:null},navigator:{clipboard:{writeText:async()=>{}}},confirm:()=>true};vm.createContext(ctx);vm.runInContext(fs.readFileSync(new URL('../public/friends.js',import.meta.url),'utf8'),ctx);
+let uiAccount=c,openedChat=null,competitionFriends=null;
+const ctx={window:{FriendCompetitions:{render(root,options){competitionFriends=options.friends}},FriendChat:{open(friend,options){openedChat={friend,options}}},AccountStore:{social:(path,method,body)=>request(uiAccount,path,method,body).then(result=>{if(result.status>=400)throw new Error(result.error);return result})}},document:{getElementById:id=>id==='friends-root'?root:null},navigator:{clipboard:{writeText:async()=>{}}},confirm:()=>true};vm.createContext(ctx);vm.runInContext(fs.readFileSync(new URL('../public/friends.js',import.meta.url),'utf8'),ctx);
 await ctx.window.FriendsSection.render(root);assert(element('#friends-body').innerHTML.includes('friends-chat-section'));assert(!element('#friends-body').innerHTML.includes('Send request'));
 sectionButtons.find(b=>b.dataset.friendsSection==='requests').onclick();assert(element('#friends-body').innerHTML.includes('Send request'));assert(!element('#friends-body').innerHTML.includes('friends-chat-list'));assert.equal(element('#share-friend-code').value,cp.friendCode);
 element('#friend-code').value=ap.friendCode;element('#friend-request-form').onsubmit({preventDefault(){}});for(let i=0;i<30;i++)await new Promise(r=>setImmediate(r));assert.equal((await list(c)).outgoing.length,1);assert.equal(element('#friends-status').textContent,'Friend request sent!');
@@ -59,6 +59,7 @@ await action(a,'accept',cp.friendCode);await element('#friends-refresh').onclick
 assert(element('#friends-body').innerHTML.includes('<b>Snow Cat</b>'));assert(!element('#friends-body').innerHTML.includes('data-friend-action="chat"'));assert(!element('#friends-body').innerHTML.includes('friend-request-form'));
 const nameLink=root.querySelectorAll('[data-open-friend-chat]')[0];assert(nameLink);nameLink.onclick();assert.equal(openedChat.friend.friendCode,ap.friendCode);assert.equal(openedChat.friend.nickname,'Snow Cat');assert.equal(typeof openedChat.options.onBlocked,'function');
 sectionButtons.find(b=>b.dataset.friendsSection==='requests').onclick();assert(!element('#friends-body').innerHTML.includes('data-open-friend-chat'));assert(sectionButtons.find(b=>b.dataset.friendsSection==='requests')['aria-pressed']==='true');
+ctx.window.FriendsSection.show('compete');assert(element('#friends-body').innerHTML.includes('friend-competitions-root'));assert.equal(competitionFriends[0].friendCode,ap.friendCode);assert(!element('#friends-body').innerHTML.includes('friend-request-form'));
 ctx.window.FriendsSection.show('profile');assert(element('#friends-body').innerHTML.includes('friend-name-form'));assert(element('#friends-body').innerHTML.includes('profile-picture-editor'));assert(!element('#friends-body').innerHTML.includes('friends-chat-list'));
 uiAccount=await create();await ctx.window.FriendsSection.render(root);assert(!element('#friends-body').innerHTML.includes('Send request'));assert(element('#friends-body').innerHTML.includes('First, pick a name'));
 element('#friend-nickname').value='Pebble';await element('#friend-name-form').onsubmit({preventDefault(){},target:{querySelector:()=>({})}});assert(element('#share-friend-code').value.startsWith('FR-'));sectionButtons.find(b=>b.dataset.friendsSection==='requests').onclick();assert(element('#friends-body').innerHTML.includes('Send request'));
