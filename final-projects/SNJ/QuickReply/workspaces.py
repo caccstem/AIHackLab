@@ -24,7 +24,7 @@ def public_workspace(workspace, user_id):
     result['questions'] = []
     for question in workspace['questions']:
         if not owner and question['userId'] != user_id:
-            continue
+            continuealri
         item = dict(question)
         item.pop('userId', None)
         if owner:

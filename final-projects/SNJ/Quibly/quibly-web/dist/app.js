@@ -8,37 +8,37 @@ const form = document.querySelector('#rule-form');
 const toast = document.querySelector('#toast');
 const authScreen = document.querySelector('#auth-screen');
 const appShell = document.querySelector('#app-shell');
-const cloud = Boolean(window.QUICKREPLY_SUPABASE?.url && window.QUICKREPLY_SUPABASE?.anonKey);
-const sb = window.QUICKREPLY_SUPABASE || {};
+const cloud = Boolean(window.QUIBLY_SUPABASE?.url && window.QUIBLY_SUPABASE?.anonKey);
+const sb = window.QUIBLY_SUPABASE || {};
 const localDevelopment = ['localhost', '127.0.0.1'].includes(location.hostname);
 
 async function supabase(path, options = {}) {
   await refreshCloudSession();
-  const token = localStorage.getItem('quickreplyToken') || sb.anonKey;
+  const token = localStorage.getItem('quiblyToken') || sb.anonKey;
   const response = await fetch(`${sb.url}/rest/v1/${path}`, { ...options, headers: { apikey: sb.anonKey, Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', ...(options.headers || {}) } });
   if (!response.ok) throw new Error((await response.json()).message || 'Supabase request failed');
   return response.status === 204 ? null : response.json();
 }
 
 function setSession(data) {
-  localStorage.setItem('quickreplyToken', data.access_token);
-  if (data.refresh_token) localStorage.setItem('quickreplyRefreshToken', data.refresh_token);
-  if (data.expires_in) localStorage.setItem('quickreplyExpiresAt', String(Date.now() + data.expires_in * 1000));
-  localStorage.setItem('quickreplyEmail', data.user.email);
+  localStorage.setItem('quiblyToken', data.access_token);
+  if (data.refresh_token) localStorage.setItem('quiblyRefreshToken', data.refresh_token);
+  if (data.expires_in) localStorage.setItem('quiblyExpiresAt', String(Date.now() + data.expires_in * 1000));
+  localStorage.setItem('quiblyEmail', data.user.email);
 }
 
 function currentUserId() {
-  const payload = localStorage.getItem('quickreplyToken').split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+  const payload = localStorage.getItem('quiblyToken').split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
   return JSON.parse(atob(payload.padEnd(Math.ceil(payload.length / 4) * 4, '='))).sub;
 }
 
 async function refreshCloudSession() {
   if (!cloud) return;
-  const expiry = Number(localStorage.getItem('quickreplyExpiresAt') || 0);
-  if (!localStorage.getItem('quickreplyRefreshToken') || Date.now() < expiry - 60000) return;
-  const response = await fetch(`${sb.url}/auth/v1/token?grant_type=refresh_token`, { method: 'POST', headers: { apikey: sb.anonKey, 'Content-Type': 'application/json' }, body: JSON.stringify({ refresh_token: localStorage.getItem('quickreplyRefreshToken') }) });
+  const expiry = Number(localStorage.getItem('quiblyExpiresAt') || 0);
+  if (!localStorage.getItem('quiblyRefreshToken') || Date.now() < expiry - 60000) return;
+  const response = await fetch(`${sb.url}/auth/v1/token?grant_type=refresh_token`, { method: 'POST', headers: { apikey: sb.anonKey, 'Content-Type': 'application/json' }, body: JSON.stringify({ refresh_token: localStorage.getItem('quiblyRefreshToken') }) });
   const data = await response.json();
-  if (!response.ok) { localStorage.removeItem('quickreplyToken'); localStorage.removeItem('quickreplyRefreshToken'); throw new Error('Your session expired. Please sign in again.'); }
+  if (!response.ok) { localStorage.removeItem('quiblyToken'); localStorage.removeItem('quiblyRefreshToken'); throw new Error('Your session expired. Please sign in again.'); }
   setSession(data);
 }
 
@@ -48,16 +48,16 @@ function consumeOAuthHash() {
   const token = values.get('access_token');
   const email = values.get('user') ? JSON.parse(values.get('user')).email : '';
   if (token) {
-    localStorage.setItem('quickreplyToken', token);
-    if (values.get('refresh_token')) localStorage.setItem('quickreplyRefreshToken', values.get('refresh_token'));
-    if (values.get('expires_in')) localStorage.setItem('quickreplyExpiresAt', String(Date.now() + Number(values.get('expires_in')) * 1000));
-    localStorage.setItem('quickreplyEmail', email);
+    localStorage.setItem('quiblyToken', token);
+    if (values.get('refresh_token')) localStorage.setItem('quiblyRefreshToken', values.get('refresh_token'));
+    if (values.get('expires_in')) localStorage.setItem('quiblyExpiresAt', String(Date.now() + Number(values.get('expires_in')) * 1000));
+    localStorage.setItem('quiblyEmail', email);
     history.replaceState(null, '', location.pathname + location.search);
   }
 }
 
 function authHeaders(extra = {}) {
-  return { ...extra, Authorization: `Bearer ${localStorage.getItem('quickreplyToken') || ''}` };
+  return { ...extra, Authorization: `Bearer ${localStorage.getItem('quiblyToken') || ''}` };
 }
 
 function showAuth(message = '') {
@@ -82,7 +82,7 @@ function setAuthMode(mode) {
   document.querySelector('#auth-title').textContent = signup ? 'Create your account' : 'Welcome back';
   document.querySelector('#auth-copy').textContent = signup ? 'Your saved replies will belong to your account.' : 'Sign in to open your saved replies.';
   document.querySelector('#auth-submit').textContent = signup ? 'Create account' : 'Sign in';
-  document.querySelector('#auth-toggle-prompt').textContent = signup ? 'Already have an account?' : 'New to QuickReply?';
+  document.querySelector('#auth-toggle-prompt').textContent = signup ? 'Already have an account?' : 'New to Quibly?';
   document.querySelector('#auth-toggle').textContent = signup ? 'Sign in' : 'Create an account';
   document.querySelector('#auth-password').setAttribute('autocomplete', signup ? 'new-password' : 'current-password');
   document.querySelector('#auth-password').setAttribute('minlength', signup ? '10' : '1');
@@ -100,17 +100,17 @@ function setAuthMode(mode) {
 
 async function loadRules() {
   if (guestMode) {
-    try { rules = JSON.parse(localStorage.getItem('quickreplyGuestRules') || '[]'); } catch { rules = []; }
+    try { rules = JSON.parse(localStorage.getItem('quiblyGuestRules') || '[]'); } catch { rules = []; }
     document.querySelector('#sync-label').textContent = 'Saved on this device';
     document.querySelector('.sync-state i').style.background = '#4f8dd1';
     render();
     return;
   }
-  const token = localStorage.getItem('quickreplyToken');
+  const token = localStorage.getItem('quiblyToken');
   if (!token) return;
   try {
     const response = cloud ? null : await fetch(API, { headers: authHeaders(), cache: 'no-store' });
-    if (response?.status === 401) { localStorage.removeItem('quickreplyToken'); localStorage.removeItem('quickreplyEmail'); return showAuth('Your session expired. Please sign in again.'); }
+    if (response?.status === 401) { localStorage.removeItem('quiblyToken'); localStorage.removeItem('quiblyEmail'); return showAuth('Your session expired. Please sign in again.'); }
     const data = cloud ? await supabase('reply_rules?select=id,question,response,enabled,created_at&order=created_at.desc') : await response.json();
     if (response && !response.ok) throw new Error('API unavailable');
     rules = cloud ? data : (data.rules || []);
@@ -125,7 +125,7 @@ async function loadRules() {
 
 async function saveRules() {
   if (guestMode) {
-    localStorage.setItem('quickreplyGuestRules', JSON.stringify(rules));
+    localStorage.setItem('quiblyGuestRules', JSON.stringify(rules));
     document.querySelector('#sync-label').textContent = 'Saved on this device';
     render(); return;
   }
@@ -137,8 +137,8 @@ async function saveRules() {
   }
   const response = await fetch(API, { method: 'POST', headers: authHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify({ rules }) });
   if (response.status === 401) {
-    localStorage.removeItem('quickreplyToken');
-    localStorage.removeItem('quickreplyEmail');
+    localStorage.removeItem('quiblyToken');
+    localStorage.removeItem('quiblyEmail');
     showAuth('Please sign in again to save your replies.');
     throw new Error('Sign in required');
   }
@@ -186,7 +186,7 @@ function showToast(message) {
 document.querySelector('#auth-toggle').addEventListener('click', () => setAuthMode(authMode === 'login' ? 'register' : 'login'));
 document.querySelector('#guest-open').addEventListener('click', () => {
   guestMode = true;
-  localStorage.setItem('quickreplyGuestMode', 'true');
+  localStorage.setItem('quiblyGuestMode', 'true');
   showApp('My workspace');
 });
 document.querySelector('#password-toggle').addEventListener('click', () => {
@@ -222,7 +222,7 @@ document.querySelector('#auth-form').addEventListener('submit', async event => {
       const response = await fetch(`/api/auth/${authMode}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password }) });
       data = await response.json();
       if (!response.ok) throw new Error(data.error || 'Could not sign in');
-      localStorage.setItem('quickreplyToken', data.token); localStorage.setItem('quickreplyEmail', data.user.email);
+      localStorage.setItem('quiblyToken', data.token); localStorage.setItem('quiblyEmail', data.user.email);
     }
     document.querySelector('#auth-password').value = '';
     showApp(data.user.email);
@@ -237,14 +237,14 @@ document.querySelector('#auth-form').addEventListener('submit', async event => {
 document.querySelector('#logout').addEventListener('click', async () => {
   if (guestMode) {
     guestMode = false;
-    localStorage.removeItem('quickreplyGuestMode');
+    localStorage.removeItem('quiblyGuestMode');
     return showAuth();
   }
-  try { if (cloud) await fetch(`${sb.url}/auth/v1/logout`, { method: 'POST', headers: { apikey: sb.anonKey, Authorization: `Bearer ${localStorage.getItem('quickreplyToken')}` } }); else await fetch('/api/auth/logout', { method: 'POST', headers: authHeaders() }); } catch { /* Local sign-out still works offline. */ }
-  localStorage.removeItem('quickreplyToken');
-  localStorage.removeItem('quickreplyRefreshToken');
-  localStorage.removeItem('quickreplyExpiresAt');
-  localStorage.removeItem('quickreplyEmail');
+  try { if (cloud) await fetch(`${sb.url}/auth/v1/logout`, { method: 'POST', headers: { apikey: sb.anonKey, Authorization: `Bearer ${localStorage.getItem('quiblyToken')}` } }); else await fetch('/api/auth/logout', { method: 'POST', headers: authHeaders() }); } catch { /* Local sign-out still works offline. */ }
+  localStorage.removeItem('quiblyToken');
+  localStorage.removeItem('quiblyRefreshToken');
+  localStorage.removeItem('quiblyExpiresAt');
+  localStorage.removeItem('quiblyEmail');
   showAuth();
 });
 
@@ -303,28 +303,28 @@ async function initialize() {
   }
   document.querySelector('#google-signin').addEventListener('click', () => { location.href = `${sb.url}/auth/v1/authorize?provider=google&redirect_to=${encodeURIComponent(location.origin)}`; });
   setAuthMode('login');
-  if (!cloud && localStorage.getItem('quickreplyGuestMode') === 'true') {
+  if (!cloud && localStorage.getItem('quiblyGuestMode') === 'true') {
     guestMode = true;
     return showApp('My workspace');
   }
-  const token = localStorage.getItem('quickreplyToken');
+  const token = localStorage.getItem('quiblyToken');
   if (!token) return showAuth();
   let response;
   try {
     if (cloud) {
       await refreshCloudSession();
-      const freshToken = localStorage.getItem('quickreplyToken');
+      const freshToken = localStorage.getItem('quiblyToken');
       const userResponse = await fetch(`${sb.url}/auth/v1/user`, { headers: { apikey: sb.anonKey, Authorization: `Bearer ${freshToken}` } });
-      if (!userResponse.ok) { localStorage.removeItem('quickreplyToken'); return showAuth('Your session expired. Please sign in again.'); }
+      if (!userResponse.ok) { localStorage.removeItem('quiblyToken'); return showAuth('Your session expired. Please sign in again.'); }
       const user = await userResponse.json(); return showApp(user.email);
     }
     response = await fetch('/api/auth/me', { headers: authHeaders(), cache: 'no-store' });
   } catch {
-    return showAuth('Could not reach QuickReply. Start the local server and try again.');
+    return showAuth('Could not reach Quibly. Start the local server and try again.');
   }
   if (response.status === 401) {
-    localStorage.removeItem('quickreplyToken');
-    localStorage.removeItem('quickreplyEmail');
+    localStorage.removeItem('quiblyToken');
+    localStorage.removeItem('quiblyEmail');
     return showAuth('Your session expired. Please sign in again.');
   }
   if (!response.ok) return showAuth('Could not load your account. Please try again.');

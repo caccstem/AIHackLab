@@ -1,0 +1,6 @@
+data/
+__pycache__/
+quibly-web/.sites-checkout/
+quibly-web/.sites-checkout-*/
+free-site/
+quibly-free-site.zip

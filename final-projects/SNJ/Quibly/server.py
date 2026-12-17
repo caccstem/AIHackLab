@@ -1,4 +1,4 @@
-"""Local API and static server for QuickReply. Run: python3 server.py"""
+"""Local API and static server for Quibly. Run: python3 server.py"""
 
 from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -233,6 +233,6 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    print(f"QuickReply is ready at http://{HOST}:{PORT}")
+    print(f"Quibly is ready at http://{HOST}:{PORT}")
     print("Accounts and replies stay in this local project folder.")
     ThreadingHTTPServer((HOST, PORT), Handler).serve_forever()

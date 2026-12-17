@@ -1,6 +1,6 @@
 const API = 'http://127.0.0.1:8766';
-const cloud = Boolean(QUICKREPLY_SUPABASE?.url && QUICKREPLY_SUPABASE?.anonKey);
-const sb = QUICKREPLY_SUPABASE || {};
+const cloud = Boolean(QUIBLY_SUPABASE?.url && QUIBLY_SUPABASE?.anonKey);
+const sb = QUIBLY_SUPABASE || {};
 const connection = document.querySelector('#connection');
 const connectionText = document.querySelector('#connection-text');
 const count = document.querySelector('#count');
@@ -61,7 +61,7 @@ document.querySelector('#auth-form').addEventListener('submit', async event => {
       refresh();
     });
   } catch (error) {
-    document.querySelector('#auth-error').textContent = error.message || 'Could not connect to QuickReply.';
+    document.querySelector('#auth-error').textContent = error.message || 'Could not connect to Quibly.';
   } finally {
     button.disabled = false;
     button.textContent = authMode === 'register' ? 'Create account' : 'Sign in';
@@ -76,7 +76,7 @@ async function refresh() {
   connectionText.textContent = 'Connecting to your reply library…';
   count.textContent = '';
   try {
-    if (useCloud) await quickReplyRefreshSession();
+    if (useCloud) await quiblyRefreshSession();
     const fresh = await chrome.storage.local.get({ authToken: settings.authToken });
     const response = await fetch(useCloud ? `${sb.url}/rest/v1/reply_rules?select=id,question,response,enabled,created_at&order=created_at.desc` : `${API}/api/rules`, { cache: 'no-store', headers: { ...(useCloud ? { apikey: sb.anonKey } : {}), Authorization: `Bearer ${fresh.authToken}` } });
     if (response.status === 401) {
@@ -92,7 +92,7 @@ async function refresh() {
     connectionText.textContent = 'Reply library connected';
     count.textContent = `${active} active`;
   } catch {
-    connectionText.textContent = 'QuickReply server is offline';
+    connectionText.textContent = 'Quibly server is offline';
     count.textContent = '';
   }
 }

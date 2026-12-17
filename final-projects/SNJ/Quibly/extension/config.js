@@ -1,8 +1,8 @@
 // Use the same public Supabase project URL and anon/publishable key as web/supabase-config.js.
 // Never put a service_role key here.
-globalThis.QUICKREPLY_SUPABASE = { url: '', anonKey: '' };
-globalThis.quickReplyRefreshSession = async function () {
-  const config = globalThis.QUICKREPLY_SUPABASE;
+globalThis.QUIBLY_SUPABASE = { url: '', anonKey: '' };
+globalThis.quiblyRefreshSession = async function () {
+  const config = globalThis.QUIBLY_SUPABASE;
   if (!config.url || !config.anonKey) return;
   const state = await chrome.storage.local.get({ authToken: '', refreshToken: '', expiresAt: 0 });
   if (!state.refreshToken || Date.now() < state.expiresAt - 60000) return;

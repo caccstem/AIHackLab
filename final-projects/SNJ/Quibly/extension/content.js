@@ -1,6 +1,6 @@
 (() => {
   const LOCAL_API = 'http://127.0.0.1:8766/api/rules';
-  const configuredCloud = Boolean(QUICKREPLY_SUPABASE?.url && QUICKREPLY_SUPABASE?.anonKey);
+  const configuredCloud = Boolean(QUIBLY_SUPABASE?.url && QUIBLY_SUPABASE?.anonKey);
   const MIN_MATCH = 0.72;
   let rules = [];
   let lastFingerprint = '';
@@ -57,12 +57,12 @@
   function ensurePanel() {
     if (panel?.isConnected) return panel;
     const host = document.createElement('div');
-    host.id = 'quickreply-extension-panel';
+    host.id = 'quibly-extension-panel';
     host.style.cssText = 'position:fixed;right:22px;bottom:22px;z-index:2147483647';
     const root = host.attachShadow({ mode: 'open' });
     root.innerHTML = `<style>
       *{box-sizing:border-box}aside{font:13px/1.45 Arial,sans-serif;color:#252a24;width:320px;background:#fff;border:1px solid #e3e9e1;border-radius:12px;box-shadow:0 10px 36px #1c322529;overflow:hidden}.head{padding:13px 15px 11px;background:#f3f7f2;display:flex;align-items:center;gap:9px}.mark{width:25px;height:25px;border-radius:8px;background:#4d8662;color:#fff;display:grid;place-items:center;font-weight:bold}.title{font-size:12px;font-weight:700}.sub{font-size:9px;color:#828980;margin-top:2px}.close{margin-left:auto;border:0;background:none;color:#7f857b;font-size:19px;cursor:pointer}.content{padding:14px 15px}.label{font-size:9px;text-transform:uppercase;letter-spacing:.8px;color:#949a90;font-weight:bold}.question{font-size:11px;font-weight:bold;margin:4px 0 8px}.reply{max-height:126px;overflow:auto;white-space:pre-wrap;font-size:11px;color:#5f655c;border:1px solid #edf0eb;border-radius:7px;padding:9px;line-height:1.5}.confidence{font-size:9px;color:#759078;margin:8px 0 11px}.actions{display:flex;gap:7px}.button{height:31px;padding:0 11px;border:1px solid #e1e6de;background:#fff;border-radius:6px;color:#55775c;font-size:10px;font-weight:bold;cursor:pointer}.button.main{background:#4b805b;color:white;border-color:#4b805b;flex:1}.foot{font-size:9px;color:#979c94;margin-top:9px}.warn{color:#b27939}.notice{font-size:10px;color:#578063;margin-top:8px;min-height:13px}
-    </style><aside aria-live="polite"><div class="head"><span class="mark">q</span><div><div class="title">QuickReply suggestion</div><div class="sub">A saved answer matches this message</div></div><button class="close" aria-label="Close">×</button></div><div class="content"><div class="label">MATCHED QUESTION</div><div class="question"></div><div class="reply"></div><div class="confidence"></div><div class="actions"><button class="button main">Prepare reply</button><button class="button dismiss">Dismiss</button></div><div class="notice"></div><div class="foot">Draft mode · Review the reply before you send.</div></div></aside>`;
+    </style><aside aria-live="polite"><div class="head"><span class="mark">q</span><div><div class="title">Quibly suggestion</div><div class="sub">A saved answer matches this message</div></div><button class="close" aria-label="Close">×</button></div><div class="content"><div class="label">MATCHED QUESTION</div><div class="question"></div><div class="reply"></div><div class="confidence"></div><div class="actions"><button class="button main">Prepare reply</button><button class="button dismiss">Dismiss</button></div><div class="notice"></div><div class="foot">Draft mode · Review the reply before you send.</div></div></aside>`;
     document.documentElement.append(host);
     panel = host;
     root.querySelector('.close').addEventListener('click', () => host.remove());
@@ -153,10 +153,10 @@
     lastFingerprint = key;
     try {
       const cloud = configuredCloud && (await chrome.storage.local.get({ cloud: false })).cloud;
-      if (cloud) await quickReplyRefreshSession();
+      if (cloud) await quiblyRefreshSession();
       const fresh = await chrome.storage.local.get({ authToken: settings.authToken });
-      const endpoint = cloud ? `${QUICKREPLY_SUPABASE.url}/rest/v1/reply_rules?select=id,question,response,enabled,created_at` : LOCAL_API;
-      const response = await fetch(endpoint, { cache: 'no-store', headers: { ...(cloud ? { apikey: QUICKREPLY_SUPABASE.anonKey } : {}), Authorization: `Bearer ${fresh.authToken}` } });
+      const endpoint = cloud ? `${QUIBLY_SUPABASE.url}/rest/v1/reply_rules?select=id,question,response,enabled,created_at` : LOCAL_API;
+      const response = await fetch(endpoint, { cache: 'no-store', headers: { ...(cloud ? { apikey: QUIBLY_SUPABASE.anonKey } : {}), Authorization: `Bearer ${fresh.authToken}` } });
       if (!response.ok) throw new Error('offline');
       const data = await response.json();
       rules = cloud ? data : data.rules || [];
