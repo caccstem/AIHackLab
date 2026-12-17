@@ -1,69 +1,138 @@
+import type {Cell} from './engine';
 import {weightedPick} from './preferences.ts';
-export type Mode='practice'|'game'|'review'|'test';
-export type Learning={
- attempts:number; totalMistakes:number; cycleMistakes:number;
- requiredReviews:string; completedReviews:string; mastered:boolean; everMastered:boolean;
- lastMistakeAt:string|null; sourceMode:'practice'|'game'|'review'|null; lastAppearance:number|null;
- legacyMistakes:number;
+
+export type Mode = 'learn' | 'review' | 'game';
+export type Learning = {
+ attempts: number;
+ encountered: boolean;
+ missedInLearnGame: boolean;
+ totalMistakes: number;
+ correctAnswers: number;
+ requiredReviews: number;
+ successfulReviews: number;
+ mastered: boolean;
+ lastMistakeAt: string | null;
+ sourceMode: Mode | null;
+ lastAppearance: number | null;
 };
-export type TestAnswer={id:string,correct:boolean};
-export type TestResult={at:string,answers:TestAnswer[]};
-export type Saved={version:3,language:'en'|'no',difficulty:'easy'|'hard',progress:Record<string,Learning>,completedQuestions:number,reviewUnlocked:boolean,testResults:TestResult[]};
-export const SPACING=10;
-export const emptyLearning=():Learning=>({attempts:0,totalMistakes:0,cycleMistakes:0,requiredReviews:'0',completedReviews:'0',mastered:false,everMastered:false,lastMistakeAt:null,sourceMode:null,lastAppearance:null,legacyMistakes:0});
-export const emptySaved=():Saved=>({version:3,language:'en',difficulty:'easy',progress:{},completedQuestions:0,reviewUnlocked:false,testResults:[]});
-export const requiredFor=(mistakes:number)=>(2n**BigInt(mistakes)).toString();
-export const remaining=(p:Learning)=>{const n=BigInt(p.requiredReviews)-BigInt(p.completedReviews);return (n>0n?n:0n).toString();};
-export const struggled=(p:Learning)=>p.totalMistakes>0||p.legacyMistakes>0;
-export const active=(p:Learning)=>struggled(p)&&!p.mastered;
-export const masteredCount=(s:Saved)=>Object.values(s.progress).filter(p=>struggled(p)&&p.everMastered).length;
-export const flaggedCount=(s:Saved,ids=Object.keys(s.progress))=>ids.filter(id=>s.progress[id]&&struggled(s.progress[id])).length;
-export const backlogCount=(s:Saved,ids=Object.keys(s.progress))=>ids.filter(id=>s.progress[id]&&active(s.progress[id])).length;
-export const testAvailable=(s:Saved,ids=Object.keys(s.progress))=>backlogCount(s,ids)>=10;
-export const testPool=(s:Saved,ids:string[])=>ids.filter(id=>s.progress[id]?.mastered&&struggled(s.progress[id]));
-export function gap(s:Saved,id:string){const last=s.progress[id]?.lastAppearance;return last==null?0:Math.max(0,SPACING-(s.completedQuestions-last));}
-export function reviewState(s:Saved,ids:string[],kind:'active'|'mastered'='active'){const pool=ids.filter(id=>s.progress[id]&&struggled(s.progress[id])&&(kind==='mastered'?s.progress[id].mastered:!s.progress[id].mastered));const eligible=pool.filter(id=>gap(s,id)===0);return {pool,eligible,wait:pool.length?Math.min(...pool.map(id=>gap(s,id))):0};}
-export function selectReview(s:Saved,ids:string[],weight:(id:string)=>number=()=>1,kind:'active'|'mastered'='active',random=Math.random){if(!s.reviewUnlocked)return null;const {eligible}=reviewState(s,ids,kind);return weightedPick(eligible,id=>weight(id)*(1+s.progress[id].cycleMistakes),random);}
-export function history(s:Saved,ids:string[]){return ids.filter(id=>s.progress[id]&&struggled(s.progress[id])).sort((a,b)=>(s.progress[b].lastMistakeAt||'').localeCompare(s.progress[a].lastMistakeAt||'')||a.localeCompare(b));}
-// Only completed appearances reset scheduling; navigation is not a completion.
-export function appear(s:Saved,_id:string,_mode:Mode):Saved{return s;}
-export function resolve(s:Saved,id:string,mode:Mode,correct:boolean,revealed=false,now=new Date().toISOString()):Saved{
- if(mode==='test')return s;
- const p={...(s.progress[id]||emptyLearning())};p.attempts++;p.lastAppearance=s.completedQuestions+1;
- if(mode==='practice'||mode==='game'){
-  if(!correct){p.cycleMistakes=p.mastered?1:p.cycleMistakes+1;p.totalMistakes++;p.requiredReviews=requiredFor(p.cycleMistakes);p.completedReviews='0';p.mastered=false;p.lastMistakeAt=now;p.sourceMode=mode;}
- }else if(p.mastered&&struggled(p)){
-  if(!correct||revealed){p.cycleMistakes=1;p.totalMistakes++;p.requiredReviews='2';p.completedReviews='0';p.mastered=false;p.lastMistakeAt=now;p.sourceMode='review';}
- }else if(active(p)){
-  if(!correct||revealed)p.completedReviews='0';
-  else{p.completedReviews=(BigInt(p.completedReviews)+1n).toString();if(BigInt(p.completedReviews)>=BigInt(p.requiredReviews)){p.mastered=true;p.everMastered=true;p.cycleMistakes=0;}}
- }
- const next={...s,completedQuestions:s.completedQuestions+1,progress:{...s.progress,[id]:p}};
- return {...next,reviewUnlocked:s.reviewUnlocked||flaggedCount(next)>=11};
+export type Saved = {
+ version: 6;
+ language: 'en' | 'no';
+ difficulty: 'easy' | 'hard';
+ progress: Record<string, Learning>;
+ completedQuestions: number;
+ reviewSessions: ReviewSessionResult[];
+};
+export type ReviewAnswer = {id:string;correct:boolean;grid?:Cell[]};
+export type ReviewSessionResult = {completedAt:string;answers:ReviewAnswer[]};
+export const REVIEW_LENGTH = 10;
+const BASELINE = 3;
+const emptyLearning = (): Learning => ({
+ attempts: 0, encountered: false, missedInLearnGame: false, totalMistakes: 0, correctAnswers: 0, requiredReviews: BASELINE,
+ successfulReviews: 0, mastered: false, lastMistakeAt: null, sourceMode: null, lastAppearance: null,
+});
+export const emptySaved = (): Saved => ({version: 6, language: 'en', difficulty: 'easy', progress: {}, completedQuestions: 0, reviewSessions: []});
+
+export function reviewEligible(saved: Saved, ids: string[]) {
+ return [...new Set(ids)].filter(id => saved.progress[id]?.encountered && !saved.progress[id].mastered);
 }
-export function saveTest(s:Saved,answers:TestAnswer[],now=new Date().toISOString()):Saved{return {...s,testResults:[{at:now,answers:answers.map(a=>({...a}))},...s.testResults].slice(0,20)};}
-export function testSummary(answers:TestAnswer[]){const correct=answers.filter(a=>a.correct).length;return {correct,total:answers.length,percent:answers.length?Math.round(100*correct/answers.length):0,incorrect:answers.filter(a=>!a.correct).map(a=>a.id)};}
-const integer=(n:unknown)=>typeof n==='number'&&Number.isSafeInteger(n)&&n>=0;
-const decimal=(s:unknown)=>typeof s==='string'&&/^\d{1,4096}$/.test(s);
-export function parseSaved(raw:string|null):Saved{
- const out=emptySaved();try{
-  const v=JSON.parse(raw||'null');if(!v||![1,2,3].includes(v.version))return out;
-  out.language=v.language==='no'?'no':'en';out.difficulty=v.difficulty==='hard'?'hard':'easy';
-  if(v.version>=2){out.completedQuestions=integer(v.completedQuestions)?v.completedQuestions:0;out.reviewUnlocked=v.version===3&&v.reviewUnlocked===true;}
-  for(const [id,value] of Object.entries(v.progress||{})){
-   if(['__proto__','constructor','prototype'].includes(id))continue;
-   const p=value as Record<string,unknown>;if(!p||!integer(p.attempts))continue;
-   if(v.version===1){if(!integer(p.mistakes)||typeof p.mastered!=='boolean')continue;
-    // Legacy counters included review failures; only one original P/G miss is certain.
-    const missed=Number(p.mistakes)>0;out.progress[id]={...emptyLearning(),attempts:p.attempts as number,totalMistakes:missed?1:0,legacyMistakes:p.mistakes as number,cycleMistakes:missed&&!p.mastered?1:0,requiredReviews:missed&&!p.mastered?'2':'0',mastered:p.mastered,everMastered:p.mastered,lastAppearance:missed?0:null};
-   }else{
-    if(!['totalMistakes','cycleMistakes','legacyMistakes'].every(k=>integer(p[k]))||!decimal(p.requiredReviews)||!decimal(p.completedReviews)||typeof p.mastered!=='boolean'||typeof p.everMastered!=='boolean'||!(p.lastAppearance===null||integer(p.lastAppearance)))continue;
-    if(BigInt(p.completedReviews as string)>BigInt(p.requiredReviews as string))continue;
-    out.progress[id]={...p,lastMistakeAt:typeof p.lastMistakeAt==='string'&&Number.isFinite(Date.parse(p.lastMistakeAt))?new Date(p.lastMistakeAt).toISOString():null,sourceMode:p.sourceMode==='practice'||p.sourceMode==='game'||p.sourceMode==='review'?p.sourceMode:null} as Learning;
-   }
+
+export function reviewSession(saved: Saved, ids: string[], random = Math.random) {
+ const available = reviewEligible(saved, ids);
+ if (available.length < REVIEW_LENGTH) return [];
+ const session: string[] = [];
+ while (session.length < REVIEW_LENGTH) {
+  const missed = available.filter(id => saved.progress[id].totalMistakes>0).length;
+  const correctOnly = available.length - missed;
+  // Keep the missed category favored even when the two eligible pools differ greatly in size.
+  const id = weightedPick(available, id => saved.progress[id].totalMistakes>0
+   ? 12 / missed
+   : 1 / correctOnly, random)!;
+  session.push(id);
+  available.splice(available.indexOf(id), 1);
+ }
+ return session;
+}
+
+export function resolve(saved: Saved, id: string, mode: Mode, correct: boolean, now = new Date().toISOString()): Saved {
+ const p = {...(saved.progress[id] ?? emptyLearning())};
+ p.attempts++;
+ if (mode !== 'review') p.encountered = true;
+ p.lastAppearance = saved.completedQuestions + 1;
+ if (!correct) {
+  p.totalMistakes++;
+  if (mode !== 'review') p.missedInLearnGame = true;
+  if(p.mastered){
+   p.requiredReviews=BASELINE;
+   p.successfulReviews=0;
+  }else if(p.attempts>1){
+   p.requiredReviews+=2;
   }
-  out.reviewUnlocked=out.reviewUnlocked||flaggedCount(out)>=11;
-  if(v.version>=2&&Array.isArray(v.testResults))out.testResults=v.testResults.filter((t:TestResult)=>typeof t?.at==='string'&&Array.isArray(t.answers)&&t.answers.every(a=>typeof a.id==='string'&&typeof a.correct==='boolean')).slice(0,20);
+  p.mastered = false;
+  p.lastMistakeAt = now;
+  p.sourceMode = mode;
+ } else {
+  p.correctAnswers++;
+  if (mode === 'review' && !p.mastered) {
+   p.successfulReviews++;
+   p.mastered = p.successfulReviews >= p.requiredReviews;
+  }
+ }
+ return {...saved, completedQuestions: p.lastAppearance, progress: {...saved.progress, [id]: p}};
+}
+
+function counter(value: unknown, fallback = 0): number {
+ return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : fallback;
+}
+
+export function parseSaved(raw: string | null): Saved {
+ const out = emptySaved();
+ try {
+  const previous = JSON.parse(raw ?? 'null');
+  if (!previous || ![1, 2, 3, 4, 5, 6].includes(previous.version)) return out;
+  out.language = previous.language === 'no' ? 'no' : 'en';
+  out.difficulty = previous.difficulty === 'hard' ? 'hard' : 'easy';
+  out.completedQuestions = counter(previous.completedQuestions);
+  if(previous.version===6&&Array.isArray(previous.reviewSessions)){
+   out.reviewSessions=previous.reviewSessions.filter((session:ReviewSessionResult)=>{
+    return session&&typeof session.completedAt==='string'&&Number.isFinite(Date.parse(session.completedAt))&&
+     Array.isArray(session.answers)&&session.answers.length===REVIEW_LENGTH&&
+     session.answers.every(answer=>answer&&typeof answer.id==='string'&&typeof answer.correct==='boolean'&&
+      (answer.grid===undefined||(Array.isArray(answer.grid)&&answer.grid.length===9&&answer.grid.every(cell=>
+       cell===null||(cell&&typeof cell.id==='string'&&counter(cell.n)>0)))))&&
+     new Set(session.answers.map(answer=>answer.id)).size===REVIEW_LENGTH;
+   });
+  }
+  for (const [id, value] of Object.entries(previous.progress ?? {})) {
+   if (!/^[a-z0-9/_-]+$/.test(id) || Object.hasOwn(Object.prototype, id) || !value || typeof value !== 'object') continue;
+   const p = value as Record<string, unknown>;
+   const attempts = counter(p.attempts);
+   const totalMistakes = previous.version === 1 ? counter(p.mistakes) : counter(p.totalMistakes) + Math.max(0, counter(p.legacyMistakes) - 1);
+   const mastered = p.mastered === true;
+   const storedRequirement = previous.version >= 4
+    ? Math.max(BASELINE, counter(p.requiredReviews, BASELINE))
+    : BASELINE + 2 * counter(p.cycleMistakes, mastered ? 0 : Number(totalMistakes > 0));
+   const firstMissWasPenalized = [4,5].includes(previous.version) && !mastered &&
+    totalMistakes>0 && attempts===totalMistakes && storedRequirement===BASELINE+2*totalMistakes;
+   const requiredReviews=firstMissWasPenalized?storedRequirement-2:storedRequirement;
+   const successfulReviews=previous.version>=4
+    ? Math.min(mastered?requiredReviews:requiredReviews-1,counter(previous.version===6?p.successfulReviews:p.streak))
+    : 0;
+   const fromLearnGame = p.sourceMode === 'practice' || p.sourceMode === 'learn' || p.sourceMode === 'game';
+   const encountered = previous.version >= 5 ? p.encountered === true
+    : previous.version === 4 ? fromLearnGame : Boolean(attempts || totalMistakes || mastered);
+   const missedInLearnGame = previous.version >= 5 ? (p.missedInLearnGame ?? fromLearnGame) === true
+    : previous.version === 4 ? fromLearnGame && totalMistakes > 0 : totalMistakes > 0;
+   out.progress[id] = {
+    attempts, encountered, missedInLearnGame, totalMistakes, mastered, requiredReviews, successfulReviews,
+    correctAnswers: counter(p.correctAnswers, Math.max(0, attempts - totalMistakes)),
+    lastMistakeAt: typeof p.lastMistakeAt === 'string' && Number.isFinite(Date.parse(p.lastMistakeAt)) ? p.lastMistakeAt : null,
+    sourceMode: p.sourceMode === 'practice' ? 'learn' : p.sourceMode === 'learn' || p.sourceMode === 'game' || p.sourceMode === 'review' ? p.sourceMode : null,
+    lastAppearance: p.lastAppearance == null ? null : counter(p.lastAppearance),
+   };
+  }
+ } catch {
   return out;
- }catch{return out;}
+ }
+ return out;
 }

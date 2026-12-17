@@ -58,6 +58,23 @@
 #notes .real-notebook[data-paper=dotted]{--notebook-line-height:28px}
 #notes .real-notebook[data-tool=draw] #notebook .ql-editor{user-select:none;caret-color:transparent}
 
+/* Endless writing reflows across the viewport, while the drawing board keeps its full width. */
+#notes .notebook-page-viewport[data-layout=endless],
+#notes .notebook-with-tabs[data-layout=endless] .notebook-editor-surface{background:#fff}
+#notes .notebook-page-viewport[data-layout=endless][data-tool=type]{overflow-x:hidden;overflow-y:auto}
+#notes .notebook-page-viewport[data-layout=endless][data-tool=type] .notebook-page-shell{overflow:clip}
+#notes .notebook-page-viewport[data-layout=endless][data-tool=type] .notebook-page-stage{
+ width:calc(100% / var(--notebook-page-zoom,1));
+ min-width:0;
+}
+#notes .notebook-page-viewport[data-layout=endless][data-tool=type] .notebook-with-tabs{width:100%}
+#notes .notebook-page-viewport[data-layout=endless][data-tool=type] .real-notebook{
+ flex:1 1 0;
+ width:auto;
+ min-width:0;
+ padding-inline:clamp(12px,4vw,38px);
+}
+
 /* Fixed sheets: only Endless mode may grow vertically. */
 #notes .notebook-with-tabs:not([data-layout=endless]) .real-notebook{height:1056px;min-height:1056px;max-height:1056px;overflow:clip}
 #notes .notebook-with-tabs:not([data-layout=endless]) .notebook-editor-surface{height:820px;min-height:820px;max-height:820px;overflow:clip}

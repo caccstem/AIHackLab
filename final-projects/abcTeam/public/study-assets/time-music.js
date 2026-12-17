@@ -15,7 +15,9 @@ const elapsed=()=>swElapsed+(swRunning?performance.now()-swStart:0);
 function drawStopwatch(){el('#stopwatch-display').textContent=stopwatchFormat(elapsed());el('#stopwatch-start').textContent=swRunning?'Pause stopwatch':swElapsed?'Resume stopwatch':'Start stopwatch';el('#stopwatch-lap').disabled=!swRunning}
 el('#stopwatch-start').onclick=()=>{if(swRunning){swElapsed=elapsed();swRunning=false}else{swStart=performance.now();swRunning=true}drawStopwatch()};
 el('#stopwatch-reset').onclick=()=>{swRunning=false;swElapsed=0;lapCount=0;el('#stopwatch-laps').replaceChildren();drawStopwatch()};
-el('#stopwatch-lap').onclick=()=>{if(!swRunning)return;const li=document.createElement('li');li.textContent='Lap '+(++lapCount)+' · '+stopwatchFormat(elapsed());el('#stopwatch-laps').prepend(li)};
+el('#stopwatch-lap').onclick=()=>{if(!swRunning)return;const li=document.createElement('li'),label=document.createElement('span'),time=document.createElement('time');
+label.textContent='Lap '+(++lapCount);time.textContent=stopwatchFormat(elapsed());
+li.append(label,time);el('#stopwatch-laps').prepend(li)};
 setInterval(()=>{if(countRunning){countdown=Math.max(0,countEnd-Date.now());if(countdown===0){countRunning=false;window.studyAlarm?.ring('Your countdown is complete!');el('#count-status').textContent='Time’s up!';toast('Your countdown is complete.')}drawCount()}if(swRunning)drawStopwatch()},50);
 const cities=new Map([...el('#world-city').options].map(o=>[o.value,o.textContent]));state.worldCities=Array.isArray(state.worldCities)?state.worldCities.filter(z=>cities.has(z)):['Europe/London','Asia/Tokyo'];
 function cityTime(zone,now){return new Intl.DateTimeFormat(window.studyLocale||undefined,{timeZone:zone,hour:'numeric',minute:'2-digit',second:'2-digit',timeZoneName:'short'}).format(now)}

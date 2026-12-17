@@ -1,9 +1,11 @@
+import creative from '../data/creative.json' with {type:'json'};
 import {matchSpecial,specialRemainder} from './special.ts';
 export type Stack={id:string,n:number};
 export type Cell=Stack|null;
 export type Recipe={id:string,output:string,count:number,special?:string,note?:string,speedrunning:boolean,names:Record<'en'|'no',string>,pattern:(string[]|null)[][],shapeless:boolean,difficulty:number,ingredients:{alternatives:string[],quantity:number}[]};
 export const CONFIG={maxHealth:20,maxHunger:20,maxSaturation:20,startingSaturation:5,damage:6,armorReductionPerPoint:.025,heal:2,healThresholdHunger:18,healHunger:0,healSaturation:1};
 export function matches(grid:Cell[],r:Recipe):boolean{
+ grid=grid.map(slot=>slot?.id.includes('#creative_')?{...slot,id:slot.id.split('#')[0]}:slot);
  const special=matchSpecial(grid,r);if(special!==null)return special;
  const occupied=grid.filter((s):s is Stack=>!!s&&s.n>0);
  if(r.shapeless){const needs=r.pattern.flat().filter((x):x is string[]=>!!x);if(needs.length!==occupied.length)return false;
@@ -17,8 +19,18 @@ export function matches(grid:Cell[],r:Recipe):boolean{
 }
 export function consume(grid:Cell[],r?:Recipe):Cell[]{return grid.map(s=>{if(!s)return null;if(specialRemainder(s.id,r))return {...s};if(s.n>1)return {...s,n:s.n-1};const remainder:Record<string,string>={milk_bucket:'bucket',water_bucket:'bucket',lava_bucket:'bucket',honey_bottle:'glass_bottle'};return remainder[s.id]?{id:remainder[s.id],n:1}:null;});}
 export function stackLimit(id:string):number{
- id=id.split('#')[0];if(/_(pickaxe|axe|shovel|hoe|sword|helmet|chestplate|leggings|boots|boat|bed|shulker_box|horse_armor)$/.test(id)||['shield','milk_bucket','water_bucket','lava_bucket','flint_and_steel','shulker_box','elytra','trident','bow','crossbow','fishing_rod','carrot_on_a_stick','warped_fungus_on_a_stick','potion','splash_potion','lingering_potion','mushroom_stew','rabbit_stew','beetroot_soup','suspicious_stew','cake','writable_book','saddle'].includes(id)||id.endsWith('_bucket')||id.endsWith('_minecart')||id==='minecart'||id.startsWith('music_disc_'))return 1;
- return ['bucket','ender_pearl','snowball','egg','honey_bottle','armor_stand','written_book'].includes(id)||id.endsWith('_banner')||id.endsWith('_sign')?16:64;
+ return (creative.items as Record<string,number[]>)[id.split('#')[0]]?.[0]??64;
+}
+export function collectMatching(cells:Cell[],held:Stack){
+ let count=held.n;
+ const limit=stackLimit(held.id);
+ const remaining=cells.map(cell=>{
+  if(!cell||cell.id!==held.id||count>=limit)return cell;
+  const pickedUp=Math.min(cell.n,limit-count);
+  count+=pickedUp;
+  return pickedUp===cell.n?null:{...cell,n:cell.n-pickedUp};
+ });
+ return {cells:remaining,held:{...held,n:count}};
 }
 export function transfer(cells:Cell[],index:number,held:Cell,one=false):{cells:Cell[],held:Cell}{
  const out=cells.map(s=>s?{...s}:null),s=out[index];let hand=held?{...held}:null;

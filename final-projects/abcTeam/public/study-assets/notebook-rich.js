@@ -1,16 +1,41 @@
 'use strict';
 (()=>{
 const color=value=>typeof value==='string'&&/^(#[0-9a-f]{3,8}|rgba?\([\d.,%\s]+\)|black|white|red|green|blue|yellow|transparent)$/i.test(value);
-function cleanDelta(value){const ops=[];for(const op of Array.isArray(value?.ops)?value.ops:[]){if(typeof op?.insert!=='string')continue;const attributes={};for(const key of ['bold','italic','underline','strike'])if(op.attributes?.[key]===true)attributes[key]=true;for(const key of ['color','background'])if(color(op.attributes?.[key]))attributes[key]=op.attributes[key];if(['bullet','ordered','checked','unchecked'].includes(op.attributes?.list))attributes.list=op.attributes.list;if(Number.isInteger(op.attributes?.indent)&&op.attributes.indent>=0&&op.attributes.indent<=8)attributes.indent=op.attributes.indent;ops.push(Object.keys(attributes).length?{insert:op.insert,attributes}:{insert:op.insert})}if(!ops.length||!ops.at(-1).insert.endsWith('\n'))ops.push({insert:'\n'});return{ops}}
-function create(element,onChange){
+function cleanDelta(value){const ops=[];for(const op of Array.isArray(value?.ops)?value.ops:[]){if(typeof op?.insert!=='string')continue;const attributes={};for(const key of ['bold','italic','underline','strike'])if(op.attributes?.[key]===true)attributes[key]=true;for(const key of ['color','background'])if(color(op.attributes?.[key]))attributes[key]=op.attributes[key];if(['bullet','ordered','checked','unchecked'].includes(op.attributes?.list))attributes.list=op.attributes.list;if(Number.isInteger(op.attributes?.indent)&&op.attributes.indent>=0&&op.attributes.indent<=8)attributes.indent=op.attributes.indent;if(Number.isInteger(op.attributes?.header)&&op.attributes.header>=1&&op.attributes.header<=4)attributes.header=op.attributes.header;ops.push(Object.keys(attributes).length?{insert:op.insert,attributes}:{insert:op.insert})}if(!ops.length||!ops.at(-1).insert.endsWith('\n'))ops.push({insert:'\n'});return{ops}}
+function fromHeadings(text){
+ const ops=[];
+ for(const line of text.split('\n')){
+  const heading=/^(#{1,6})\s+(.+)$/.exec(line);
+  if(heading)ops.push({insert:heading[2]},{insert:'\n',attributes:{header:Math.min(4,heading[1].length)}});
+  else ops.push({insert:line+'\n'});
+ }
+ return {ops};
+}
+function toHeadings(value){
+ const lines=[];
+ let body='';
+ for(const op of cleanDelta(value).ops){
+  const parts=op.insert.split('\n');
+  for(let index=0;index<parts.length-1;index++){
+   body+=parts[index];
+   const level=op.attributes?.header;
+   lines.push(level&&body.trim()?'#'.repeat(level)+' '+body:body);
+   body='';
+  }
+  body+=parts.at(-1);
+ }
+ return lines.join('\n');
+}
+function create(element,onChange,{headings=false,label='Study notes'}={}){
  if(!window.Quill)return null;
- const quill=new window.Quill(element,{theme:null,formats:['bold','italic','underline','strike','color','background','list','indent'],modules:{toolbar:false,history:{userOnly:true}}});
+ const quill=new window.Quill(element,{theme:null,formats:['bold','italic','underline','strike','color','background','list','indent',...(headings?['header']:[])],modules:{toolbar:false,history:{userOnly:true}}});
  quill.root.setAttribute('role','textbox');
- quill.root.setAttribute('aria-label','Study notes');
+ quill.root.setAttribute('aria-label',label);
  quill.root.setAttribute('aria-multiline','true');
  quill.root.setAttribute('dir','auto');
  quill.root.setAttribute('spellcheck','true');
- let range={index:0,length:0},enabled=true,notify=()=>{};
+ let range={index:0,length:0},enabled=true;
+ const listeners=new Set();
  function formats(){
   const current=quill.getSelection?.()||range;
   const result=quill.getFormat(current);
@@ -24,7 +49,7 @@ function create(element,onChange){
   }
   return result;
  }
- const update=()=>notify(formats(),enabled);
+ const update=()=>{const active=formats();for(const notify of listeners)notify(active,enabled)};
  quill.on('editor-change',(event,value)=>{
   if(event==='selection-change'&&value)range=value;
   if(event==='selection-change'||event==='text-change')update();
@@ -39,7 +64,7 @@ function create(element,onChange){
   return {index,length};
  }
  return {
-  onFormatsChange(callback){notify=callback;update()},
+  onFormatsChange(callback){listeners.add(callback);callback(formats(),enabled)},
   enable(value){enabled=value;quill.enable(value);update()},
   load(value,text){
    quill.setContents(value?cleanDelta(value):{ops:[{insert:String(text||'')+'\n'}]},'silent');
@@ -115,5 +140,5 @@ function create(element,onChange){
   redo(){restore();quill.history.redo();update()}
  };
 }
-window.StudyNotebookEditor={cleanDelta,create};
+window.StudyNotebookEditor={cleanDelta,create,fromHeadings,toHeadings};
 })();

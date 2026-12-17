@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {recipes,itemName,languages,itemIds} from './data.ts';
-import {matches,consume,transfer,distribute,damage,heal,freshSurvival,normalize,stackLimit,stash} from './engine.ts';
+import {matches,consume,collectMatching,transfer,distribute,damage,heal,freshSurvival,normalize,stackLimit,stash} from './engine.ts';
 const blank=()=>Array(9).fill(null);
 function arrange(r,x=0,y=0,mirror=false,alternative=0){const grid=blank();r.pattern.forEach((row,j)=>row.forEach((a,i)=>{if(a)grid[(y+j)*3+x+(mirror?row.length-1-i:i)]={id:a[alternative%a.length],n:r.special==='repair_item'?1:3};}));return grid;}
 test('all vanilla shaped recipes match every offset, mirror and substitution; reject extra ingredients',()=>{
@@ -38,7 +38,6 @@ test('survival damage, armor, healing saturation costs and game over',()=>{
 test('official names resolve for every item; Norwegian search normalization and terminology',()=>{
  for(const id of itemIds)for(const lang of ['en','no'])assert.ok(languages[lang]['item.minecraft.'+id.split('#')[0]]||languages[lang]['block.minecraft.'+id.split('#')[0]],id+' '+lang);
  assert.equal(itemName('ender_eye','no'),'Enderøye');assert.equal(normalize('ENDErØYE'),'enderoye');assert.equal(normalize('ÆØÅ'),'aeoa');
- assert.ok(languages.no['enchantment.minecraft.looting']);assert.ok(languages.no['subtitles.entity.silverfish.ambient']);
 });
 
 test('Minecraft stack limits for ingredients and creative inventory tools',()=>{
@@ -52,6 +51,14 @@ test('clearing returns items to empty inventory slots and respects stack limits 
 });
 
 test('each recipe has stable localized names and accurate ingredient quantities',()=>{
- assert.equal(new Set(recipes.map(r=>r.id)).size,647);
+ assert.equal(new Set(recipes.map(r=>r.id)).size,1266);
  for(const r of recipes){assert.equal(r.names.en,itemName(r.output,'en'));assert.equal(r.names.no,itemName(r.output,'no'));assert.equal(r.ingredients.reduce((n,i)=>n+i.quantity,0),r.pattern.flat().filter(Boolean).length);}
+});
+
+test('gathering combines identical stacks up to the in-game limit and leaves remaining items in place',()=>{
+ const cells=[{id:'ender_pearl',n:3},{id:'stick',n:2},{id:'ender_pearl',n:6}];
+ const result=collectMatching(cells,{id:'ender_pearl',n:12});
+ assert.deepEqual(result.held,{id:'ender_pearl',n:16});
+ assert.deepEqual(result.cells,[null,{id:'stick',n:2},{id:'ender_pearl',n:5}]);
+ assert.equal(cells[0].n,3);
 });

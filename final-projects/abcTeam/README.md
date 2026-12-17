@@ -86,3 +86,17 @@ Application edits in the parent checkout do not automatically update the local
 deployment copy. Transfer reviewed application changes explicitly while retaining
 the destination hosting manifest. The local deployment copy is not included when
 other developers clone AIHackLab.
+
+## AI Study Studio with Ollama
+
+For on-device use from the hosted site, open **AI Study Studio → Browser AI** and click **Download model**. WebLLM downloads and caches Llama 3.2 1B in the browser. Devices without a working WebGPU adapter use a smaller Qwen model through WebAssembly on the CPU. Subsequent sessions reuse the model as long as it stays in browser storage. Study material stays on-device during generation. Browser AI supports short pasted excerpts and TXT, Markdown, or CSV uploads. The optional server-side Ollama configuration below remains available for deployments that provide their own gateway.
+
+For local use, install Ollama, start its server, then pull the default model:
+
+```sh
+ollama pull gemma3
+```
+
+Run Study Grove locally with `npm run dev` and open **AI Study Studio**. On a loopback development URL, it defaults to the Ollama server at `http://127.0.0.1:11434` when no OpenAI key or Ollama endpoint is configured. To use another model, set `OLLAMA_MODEL` in the local Worker environment (for Wrangler, use an untracked `.dev.vars` file).
+
+For a hosted test site, set `OLLAMA_BASE_URL` to the base URL of an authenticated HTTPS Ollama gateway, `OLLAMA_MODEL` to a model available there, and `OLLAMA_API_KEY` to its bearer token. Store the token as a Site secret. The app calls `/api/chat` on that gateway. A configured Ollama endpoint takes precedence over OpenAI. Ollama supports pasted material, TXT/Markdown/CSV files, and schedule drafting. Paste excerpts from web pages or other file formats when using Ollama.

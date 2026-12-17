@@ -1,6 +1,6 @@
 import {getStudyUser,json,sameOrigin} from '../../study-auth';
 import {friendDb,canMessage,allowAction} from '../../friend-store';
-import {listAccess,listDetail,taskValue,ListRow} from '../../task-list-store';
+import {listAccess,listDetail,taskValue,ListRow,nextDue} from '../../task-list-store';
 export const dynamic='force-dynamic';
 export async function GET(request:Request){const user=await getStudyUser(request);if(!user)return json({error:'Sign in required'},401);const id=new URL(request.url).searchParams.get('id');if(id){const row=await listAccess(id,user.id);return row?json({list:await listDetail(row,user.id)}):json({error:'This list is unavailable.'},403)}const rows=await friendDb().prepare("SELECT l.id,l.name,l.owner_id AS ownerId,a.username AS ownerUsername,CASE WHEN l.owner_id=? THEN 'owner' ELSE m.status END AS status FROM study_task_lists l JOIN study_accounts a ON a.id=l.owner_id LEFT JOIN study_task_list_members m ON m.list_id=l.id AND m.user_id=? WHERE (l.owner_id=? OR m.user_id=?) AND NOT EXISTS(SELECT 1 FROM study_blocks b WHERE b.id IN (l.owner_id||'|'||?,?||'|'||l.owner_id)) ORDER BY l.created_at DESC LIMIT 100").bind(user.id,user.id,user.id,user.id,user.id,user.id).all();return json({lists:rows.results})}
 export async function POST(request:Request){if(!sameOrigin(request))return json({error:'Invalid origin'},403);const user=await getStudyUser(request);if(!user)return json({error:'Sign in required'},401);const actorId=user.id;let body:any;try{const raw=await request.text();if(raw.length>500000||!request.headers.get('content-type')?.startsWith('application/json'))throw Error();body=JSON.parse(raw);if(!body||typeof body!=='object')throw Error()}catch{return json({error:'Invalid request'},400)}if(!await allowAction(user.id,'task-lists',240,900000))return json({error:'Too many changes. Try again later.'},429);const db=friendDb(),action=body.action;
@@ -11,11 +11,29 @@ if(action==='accept'||action==='decline'||action==='leave'){const member=await d
 const row=await listAccess(body.list,user.id);if(!row)return json({error:'This list is unavailable.'},403);
 if(action==='invite'){if(row.owner_id!==user.id)return json({error:'Only the list owner can share it.'},403);const friend=await peer();if(!friend)return json({error:'Choose an accepted, unblocked friend.'},403);const count=await db.prepare('SELECT COUNT(*) AS count FROM study_task_list_members WHERE list_id=?').bind(row.id).first<{count:number}>();if(count&&count.count>=19)return json({error:'A shared list supports up to 20 people.'},400);await db.prepare("INSERT INTO study_task_list_members (id,list_id,user_id,status) VALUES (?,?,?,'invited') ON CONFLICT(id) DO NOTHING").bind(row.id+'|'+friend.id,row.id,friend.id).run();return json({list:await listDetail(row,user.id)})}
 if(action==='remove'){if(row.owner_id!==user.id||typeof body.peer!=='string')return json({error:'Only the owner can remove members.'},403);await db.prepare('DELETE FROM study_task_list_members WHERE list_id=? AND user_id=?').bind(row.id,body.peer).run();return json({list:await listDetail(row,user.id)})}
+if(action==='deleteList'){
+ if(row.owner_id!==user.id)return json({error:'Only the owner can delete this list.'},403);
+ if(body.revision!==row.revision)return json({error:'This list changed. Refresh it before deleting.'},409);
+ const results=await db.batch([
+  db.prepare('DELETE FROM study_task_list_members WHERE list_id IN (SELECT id FROM study_task_lists WHERE id=? AND owner_id=? AND revision=?)').bind(row.id,user.id,row.revision),
+  db.prepare('DELETE FROM study_task_lists WHERE id=? AND owner_id=? AND revision=?').bind(row.id,user.id,row.revision),
+ ]);
+ if(!results[1].meta.changes)return json({error:'This list changed. Refresh it before deleting.'},409);
+ return json({ok:true});
+}
 if(!Number.isSafeInteger(body.revision)||body.revision!==row.revision)return json({error:'This list changed. Refresh it before saving again.'},409);let tasks=JSON.parse(row.data),name=row.name;const detail=await listDetail(row,user.id),allowed=new Set<string>([(detail.owner as any).id,...(detail.members as any[]).filter(m=>m.status==='active').map(m=>m.id)]);
 if(action==='rename'){if(row.owner_id!==user.id)return json({error:'Only the owner can rename this list.'},403);name=typeof body.name==='string'?body.name.trim():'';if(!name||name.length>60)return json({error:'Use 1–60 characters for the list name.'},400)}
-else if(action==='addTask'||action==='editTask'){const task=taskValue(body.task,allowed);if(!task)return json({error:'Check the task fields. Assign tasks to an active list member or leave unassigned.'},400);const index=tasks.findIndex((t:any)=>String(t.id)===task.id);if(action==='addTask'){if(index>=0)return json({error:'That task already exists. Refresh the list.'},409);if(tasks.length>=2000)return json({error:'This list is full.'},400);tasks.push(task)}else{if(index<0)return json({error:'Task not found. Refresh the list.'},404);tasks[index]=task}}
+else if(action==='addTask'||action==='editTask'){const task=taskValue(body.task,allowed);if(!task)return json({error:'Check the task fields. Assign tasks to an active list member or leave unassigned.'},400);const index=tasks.findIndex((t:any)=>String(t.id)===task.id);if(action==='addTask'){if(index>=0)return json({error:'That task already exists. Refresh the list.'},409);if(tasks.length>=2000)return json({error:'This list is full.'},400);tasks.push(task)}else{if(index<0)return json({error:'Task not found. Refresh the list.'},404);task.nextOccurrenceCreated=tasks[index].nextOccurrenceCreated===true;tasks[index]=task}}
 else if(action==='deleteTask')tasks=tasks.filter((task:any)=>String(task.id)!==String(body.task));
-else if(action==='toggleTask'){if(typeof body.done!=='boolean')return json({error:'Invalid task status'},400);const task=tasks.find((t:any)=>String(t.id)===String(body.task));if(!task)return json({error:'Task not found'},404);task.done=body.done}
+else if(action==='toggleTask'){if(typeof body.done!=='boolean')return json({error:'Invalid task status'},400);const task=tasks.find((t:any)=>String(t.id)===String(body.task));if(!task)return json({error:'Task not found'},404);if(body.done&&!task.done&&!task.nextOccurrenceCreated){
+ const due=nextDue(task.due,task.repeat||'',task.repeatDay||0);
+ if(due){
+  if(tasks.length>=2000)return json({error:'This list is full. Remove an old task before completing a repeating task.'},400);
+  tasks.push({...task,id:crypto.randomUUID(),due,done:false,nextOccurrenceCreated:false});
+  task.nextOccurrenceCreated=true;
+ }
+}
+task.done=body.done}
 else return json({error:'Unknown action'},400);
 tasks=tasks.map((task:any)=>({...task,assignee:allowed.has(task.assignee)?task.assignee:''}));const changed=await db.prepare('UPDATE study_task_lists SET name=?,data=?,revision=revision+1 WHERE id=? AND revision=? AND (owner_id=? OR EXISTS(SELECT 1 FROM study_task_list_members WHERE list_id=? AND user_id=? AND status=\'active\')) AND NOT EXISTS(SELECT 1 FROM study_blocks WHERE id IN (study_task_lists.owner_id||\'|\'||?,?||\'|\'||study_task_lists.owner_id)) RETURNING revision').bind(name,JSON.stringify(tasks),row.id,row.revision,user.id,row.id,user.id,user.id,user.id).first<{revision:number}>();if(!changed)return json({error:'This list changed. Refresh it before saving again.'},409);return json({list:await listDetail({...row,name,data:JSON.stringify(tasks),revision:changed.revision},user.id)});
 }

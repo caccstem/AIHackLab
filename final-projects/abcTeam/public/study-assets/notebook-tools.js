@@ -1,10 +1,10 @@
 'use strict';
 (()=>{
 const el=id=>document.getElementById(id);
-const toolbar=el('notebook-toolbar'),editor=window.studyNotebookRich;
+function bind(toolbar,editor){
 const formats=[...toolbar.querySelectorAll('[data-note-format]')];
 const inserts=[...toolbar.querySelectorAll('[data-note-insert]')];
-const undo=el('notebook-undo'),redo=el('notebook-redo');
+const undo=toolbar.querySelector('[id$="notebook-undo"]'),redo=toolbar.querySelector('[id$="notebook-redo"]');
 const recentLimit=24;
 const validColors=values=>Array.isArray(values)
  ? [...new Set(values.filter(value=>typeof value==='string'&&/^#[0-9a-f]{6}$/i.test(value)).map(value=>value.toLowerCase()))]
@@ -17,11 +17,13 @@ function createPalette(menu){
  const summary=menu.querySelector('summary'),input=menu.querySelector('input');
  const pin=menu.querySelector('[data-pin-color]'),history=menu.querySelector('.notebook-color-history');
  let palette={pinned:[],recent:[]};
- try{
+ function restorePalette(){try{
   const stored=JSON.parse(localStorage.getItem(storageKey));
   palette={pinned:validColors(stored?.pinned),recent:validColors(stored?.recent).slice(0,recentLimit)};
   input.value=validColors([stored?.selected])[0]||input.value;
- }catch{}
+ }catch{}}
+ restorePalette();
+ menu.addEventListener('toggle',()=>{if(menu.open){restorePalette();render()}});
 
  function render(){
   const selected=input.value,pinned=palette.pinned.includes(selected);
@@ -109,6 +111,7 @@ for(const [button,key] of [
   .map(button=>[button,button.dataset.noteFormat[0].toUpperCase()]),
  [undo,'Z'],[redo,/Win/i.test(navigator.platform)?'Y':'Shift+Z']
 ]){
+ if(button.hasAttribute('aria-keyshortcuts'))continue;
  button.setAttribute('aria-keyshortcuts',modifier+'+'+key);
  button.dataset.tooltip+=' ('+(mac?'⌘':'Ctrl')+' + '+key.replaceAll('+',' + ')+')';
 }
@@ -125,4 +128,7 @@ function update(active,enabled){
 }
 if(editor)editor.onFormatsChange(update);
 else update({},false);
+}
+window.bindStudyNotebookTools=bind;
+bind(el('notebook-toolbar'),window.studyNotebookRich);
 })();

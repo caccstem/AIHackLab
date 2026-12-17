@@ -1,5 +1,5 @@
 // Adjust weighting here; non-speedrunning recipes always retain positive weight.
-export const SELECTION={speedrunningWeight:4,otherWeight:1};
+export const SELECTION={speedrunningWeight:1.1,otherWeight:1};
 export function isSpeedrunning(id:string):boolean{
  return /^(iron|stone)_(pickaxe|axe|shovel|hoe|sword)$/.test(id)||['golden_pickaxe','golden_axe','shears','stick','bucket','flint_and_steel','bow','respawn_anchor','blaze_powder','ender_eye','golden_helmet','nether_bricks','bread'].includes(id)||/^(iron|gold)_ingot$/.test(id)||id.endsWith('_pressure_plate')||id.endsWith('_door')||id.endsWith('_boat')||id.endsWith('_wool')||id.endsWith('_bed');
 }
